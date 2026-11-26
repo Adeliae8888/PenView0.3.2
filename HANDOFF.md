@@ -1,3 +1,39 @@
+# HANDOFF 0.3.2（2026-11-27 パブリッシュ）＝ TAC 2版目（Hook＋2点 Hook）＋ TAC の下の帯 ＋ ログの機体なし対応・DEST ETA
+次は TAC 3版目（TOT/TOS＋タイムライン。計画はまだ）
+
+## TAC 2版目：Hook＋2点 Hook（2026-11-27 ユーザー GO「Tac第2版と合わせて実装 パブリッシュ」）
+- js/hooks.js（新規）：端点は参照（own／obj id／bull／fix）で持ち、描くたびに今の位置を引く（resolveRef）。setHook・clearHook・addHook2（上限 8・同じ点は不可・色は空いている順）・removeHook2・clearAllHooks・dropDeadHooks（消えたオブジェクトの Hook を外す）・measureBr・formatBr（10nm 未満は小数1桁）・hookReading・refOfHit。保存 'tacHooks'
+- js/hook-render.js（新規）：hooksSvg（Hook＝自機から黄の破線、2点 Hook＝色違いの破線、2P の仮の線）。main.js hookLayerSvg が TAC のときだけオブジェクトの層の上に重ねる
+- js/ui-hooks.js（新規）：2P の道具（hook2Handlers を toolHandlers に。ルーラーより先）、HOOK タブ（一覧・×・全部消す）、帯を OFF にしたときの TAC パネルの Hook の行（hookRowHtml、× で外す）
+- main.js：snapHit／snapRef（TAC では自機・ブルズアイも吸い付き候補、参照つき）、'hooks' イベント、'objects' で dropDeadHooks、bindTacUi（boot を 60 行以内に）
+- ui-objects.js tacActionsHtml・tacAction：地点カーソル（TAC）に HOOK／HOOK 解除
+
+## TAC の下の帯（2026-11-27 ユーザー依頼。途中で「TAC パネルと帯は統合」に変更）
+- js/strip.js（新規）：項目の定義 STRIP_ITEMS（自機・航法・燃料・TAC・時間）、normalizeStrip（4〜8、既定 OWN B/E・TRK・GS・ALT・HOOK・THREAT）、stripValue、nearestThreat
+- js/ui-strip.js（新規）：renderStrip（毎秒・自機・Hook・オブジェクトの変化で）、欄の長押し（PC はクリック・右クリック）で項目の一覧、ストップウォッチ（タップで 開始 → 停止 → 0、保存しない）、設定「TAC：下の帯」（表示・欄の数・各欄）
+- 帯を出している間は body.tac-strip-on で左下のデータパネルを隠す（統合）。帯を OFF にするとパネルに戻る。スマホ縦は2段（--strip-half）
+- mez.js mezRows（判定し直さずに今の警報の行）。state.js 設定 tacStripOn・tacStrip
+- index.html：2P ボタン（.tac-only）・帯・項目の一覧・2P の案内・HOOK タブ・設定の節。sw.js に新しい js 5本
+
+## 検証（0.3.2）
+- 単体 54/54（新規：Hook の参照の解決・BR の表記、帯の欄の数・値・一番近い脅威）
+- e2e-tac2（新規 30 項目）：HOOK → 帯に BR／パネルは隠れる／自機・対象を動かすと変わる／HOOK B/E／帯 OFF でパネルに Hook の行／2P で SA6 → BULL・追従・1本で終わる／DESTROYED で ---・線を隠す／再読込で残る／HOOK タブの × と全消去／削除で Hook も消える／欄の項目選び・ストップウォッチ・長押し・欄の数 8・NAV では出ない・スマホ縦は2段
+- e2e・e2e-nav・e2e-route-proc・e2e-tac・e2e-input・e2e-gesture・e2e-ruler・e2e-proc・e2e-log-partial エラー 0。e2e-demo・e2e-data・e2e-iac・e2e-aip・e2e-charts は実データ（zip・PDF）が手元に無く未実行
+- FUNCTIONS 690 → 746（増 56、減 0）。60 行超は createView のみ
+
+---
+
+# 0.3.1 の後・0.3.2 に含む
+
+## ログ：機体・形態なしでも使える／データパネルに DEST の ETA（2026-11-26 ユーザー依頼）
+- flightplan.js：性能が欠けていれば computePlan は `ok:false, partial:true` で区間を返す（partialLeg・partialPlan 新規。computeChain に legFn 引数）。針路・距離・高度は出し、時間は STPT の速度（無ければ形態の巡航速度）の一定速、燃料は NaN。燃料系（estimateFuel・projectLanding・fuelGates・警告）は ok:false のまま動かない
+- nav.js etaTable：partial も対象。飛行中、計画の時間が分からない区間は今の GS で概算。liveNav に destEta・destEte・destName（アクティブが目的地なら無し）
+- ui-route.js renderLogTab：partial でも表を出し、分からない値は ---（whole）、下に「不明：…」の注記。ui-nav.js：DEST の行（destHtml）、燃料は「FUEL ---　燃料計算不可：…」
+- 検証：単体 52/52（新規1）、e2e-log-partial（新規 6 項目）、e2e・e2e-nav・e2e-route-proc・e2e-tac・e2e-input・e2e-gesture・e2e-ruler・e2e-proc エラー 0。e2e-demo は RJAH の zip が手元に無く未実行
+- FUNCTIONS 687 → 690（増 3：partialLeg・partialPlan・destHtml）
+
+---
+
 # HANDOFF 0.3.1（2026-11-27 パブリッシュ）＝ TAC 1版目 ＋ 実機テストの指摘の修正
 0.3.1 の内容は、この節（実機テストの指摘・テンキー・ユーザーポイントの編集）と次の節（TAC 1版目）の2つ。次は TAC 2版目（Hook＋2点 Hook。計画は決定待ち）
 
