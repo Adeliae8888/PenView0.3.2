@@ -1,8 +1,9 @@
 /* ==== ui-data.js ==== 機体（機種・形態の性能登録）／ユーザーポイント（書き出し・読込は設定画面 ui-settings-data.js） */
 import { state, emit, currentVariation } from './state.js';
 import { aircraftList, addAircraft, removeAircraft, saveAircraft, blankConfig } from './aircraft.js';
-import { userPoints, addUserPoint, removeUserPoint, resolvePoint } from './points.js';
+import { userPoints, addUserPoint, removeUserPoint, updateUserPoint, resolvePoint } from './points.js';
 import { convertSpeed, nextSpeedUnit } from './aero.js';
+import { relinkUserPoint } from './route.js';
 import { formatLatLon } from './coords.js';
 import { esc } from './map-render.js';
 
@@ -97,10 +98,10 @@ export function bindAircraftTab(el, rerender) {
 export function renderPointsTab(el) {
   const f = state.settings.coordFormat;
   el.innerHTML = `<div class="row wrap"><input type="text" id="upName" placeholder="名前" maxlength="12" />
-      <input type="text" id="upCoord" class="grow" placeholder="座標 / HUC 270/25 / MGRS" autocomplete="off" /><button type="button" class="btn primary" data-upact="add">登録</button></div>
+      <input type="text" id="upCoord" class="grow" data-kp="coord" placeholder="座標 / HUC 270/25 / MGRS" autocomplete="off" /><button type="button" class="btn primary" data-upact="add">登録</button></div>
     <p id="upStatus" class="muted">地図の長押し（PC は右クリック）からも登録できます</p>
-    <table class="pts">${userPoints().map((u) => `<tr><td><b>${esc(u.name)}</b></td><td class="mono">${esc(formatLatLon(u.lat, u.lon, f))}</td>
-      <td><button type="button" class="btn sm danger" data-updel="${u.id}">×</button></td></tr>`).join('') || '<tr><td class="muted">登録なし</td></tr>'}</table>`;
+    <table class="pts">${userPoints().map((u) => `<tr><td><b>${esc(u.name)}</b>${u.note ? `<div class="muted small">${esc(u.note)}</div>` : ''}</td><td class="mono">${esc(formatLatLon(u.lat, u.lon, f))}</td>
+      <td class="nowrap"><button type="button" class="btn sm" data-upedit="${u.id}">編集</button><button type="button" class="btn sm danger" data-updel="${u.id}">×</button></td></tr>`).join('') || '<tr><td class="muted">登録なし</td></tr>'}</table>`;
 }
 
 export function bindPointsTab(el, rerender) {
@@ -113,8 +114,49 @@ export function bindPointsTab(el, rerender) {
       if (!name || !p) { el.querySelector('#upStatus').textContent = '名前と座標を入れてください'; return; }
       addUserPoint({ name, lat: p.lat, lon: p.lon });
     }
+    if (t.dataset.upedit) { openUserPointEditor(t.dataset.upedit); return; }
     if (t.dataset.updel) removeUserPoint(t.dataset.updel);
     emit('route');
     rerender();
   });
+}
+
+/* ==== openUserPointEditor ==== ユーザーポイントの編集（地点情報のシートを使う。地図で選んだ点・ポイントの一覧から）2026-11-27 */
+let editingUp = null;
+export function openUserPointEditor(id) {
+  const u = userPoints().find((p) => p.id === id);
+  if (!u) return;
+  editingUp = id;
+  document.getElementById('dataSheet').classList.remove('open');
+  const sheet = document.getElementById('infoSheet');
+  sheet.innerHTML = `<div class="sheet-head"><h2>ユーザーポイントの編集</h2><button type="button" class="btn" data-close-info>閉じる</button></div>
+    <div class="row wrap"><label>名前 <input id="upeName" type="text" maxlength="12" value="${esc(u.name)}" /></label>
+      <label class="grow">メモ <input id="upeNote" type="text" maxlength="40" value="${esc(u.note || '')}" /></label></div>
+    <div class="row"><label class="grow">位置 <input id="upePos" type="text" data-kp="coord" autocomplete="off" value="${esc(formatLatLon(u.lat, u.lon, state.settings.coordFormat))}" placeholder="座標 / MGRS / B/E 045/30 / HUC 270/25" /></label></div>
+    <div class="row wrap actions"><button type="button" class="btn primary" data-upe="save">保存</button><button type="button" class="btn danger" data-upe="del">削除</button></div>
+    <p id="upeStatus" class="muted">このポイントから作ったルートの STPT も一緒に動きます</p>`;
+  sheet.classList.add('open');
+}
+
+/* ==== userPointEditorClick ==== 保存・削除。保存できたらシートを閉じる */
+function userPointEditorClick(e) {
+  const act = e.target.closest('[data-upe]')?.dataset.upe;
+  if (!act || !editingUp) return;
+  const status = document.getElementById('upeStatus');
+  if (act === 'save') {
+    const name = document.getElementById('upeName').value.trim();
+    const p = resolvePoint(document.getElementById('upePos').value, { bullseye: state.settings.bullseye, variation: currentVariation().value });
+    if (!name || !p) { status.textContent = '名前と位置を入れてください（位置を読み取れません）'; return; }
+    const before = { ...userPoints().find((u) => u.id === editingUp) };
+    const after = updateUserPoint(editingUp, { name, lat: p.lat, lon: p.lon, note: document.getElementById('upeNote').value });
+    if (after) relinkUserPoint(before, after);   // ルートの STPT にも反映
+  } else removeUserPoint(editingUp);
+  editingUp = null;
+  state.selection = null;
+  emit('selection');
+  emit('route');
+}
+
+export function bindUserPointEditor() {
+  document.getElementById('infoSheet').addEventListener('click', userPointEditorClick);
 }

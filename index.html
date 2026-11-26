@@ -42,6 +42,8 @@
     <button type="button" id="zoomOut" class="btn round" aria-label="縮小">－</button>
     <button type="button" id="followBtn" class="btn round" aria-label="自機を中央に固定して Heading-up">◎</button>
     <button type="button" id="gridBtn" class="btn round" aria-label="グリッド表示">#</button>
+    <button type="button" id="drawBtn" class="btn round" aria-label="書き込み（線・円・文字・記号）">✎</button>
+    <button type="button" id="printBtn" class="btn round txt" aria-label="印刷用 PDF">PDF</button>
     <button type="button" id="rulerBtn" class="btn round" aria-label="ルーラー（2点の方位・距離）"><svg viewBox="-12 -12 24 24" aria-hidden="true"><g transform="rotate(-45)"><rect x="-11" y="-4" width="22" height="8" rx="1.5"/><path d="M-7-4v3.5M-3-4v2M1-4v3.5M5-4v2"/></g></svg></button>
   </nav>
 
@@ -61,6 +63,36 @@
     <button type="button" class="btn sm" data-demo-speed="1">×1</button><button type="button" class="btn sm" data-demo-speed="2">×2</button><button type="button" class="btn sm" data-demo-speed="4">×4</button><button type="button" class="btn sm" data-demo-speed="8">×8</button>
     <button type="button" id="demoPause" class="btn sm" aria-label="一時停止">II</button><button type="button" id="demoStop" class="btn sm danger" aria-label="停止">■</button>
   </div>
+  <div id="drawBar" class="tool-bar hidden" role="toolbar" aria-label="書き込み">
+    <div id="drawTools" class="row wrap"></div>
+    <div class="row wrap"><span id="drawColors" class="swatches"></span>
+      <input id="drawText" type="text" placeholder="文字／円の半径 nm" />
+      <button type="button" id="drawDone" class="btn sm primary">完了</button><button type="button" id="drawDel" class="btn sm danger">削除</button><button type="button" id="drawClose" class="btn sm">閉じる</button></div>
+    <div id="drawHint" class="muted small"></div>
+  </div>
+  <div id="printBar" class="tool-bar hidden" role="toolbar" aria-label="印刷用 PDF">
+    <div class="row wrap">
+      <label>用紙 <select id="prPaper"></select></label><label><select id="prOrient"></select></label>
+      <label>縮尺 <select id="prScale"></select></label>
+      <label>横 <input id="prNx" type="number" min="1" max="6" inputmode="numeric" class="num2" /></label><label>縦 <input id="prNy" type="number" min="1" max="6" inputmode="numeric" class="num2" /> 枚</label>
+      <label><select id="prDpi"></select></label>
+    </div>
+    <div class="row wrap"><label>題名 <input id="prTitle" type="text" /></label>
+      <button type="button" id="prCenter" class="btn sm">地図の中央へ</button><button type="button" id="prExport" class="btn sm primary">PDF を書き出す</button><button type="button" id="prClose" class="btn sm">閉じる</button></div>
+    <div class="muted small"><span id="prInfo"></span>　枠の ◎ を指で動かして範囲を決めます。複数ページは隣と 1cm 重なります</div>
+    <div id="prStatus" class="small"></div>
+  </div>
+  <aside id="alignSheet" class="align-sheet" aria-label="背景地図の位置合わせ">
+    <div class="align-head"><b id="alignName"></b><button type="button" id="alignClose" class="btn primary">閉じる</button></div>
+    <canvas id="alignCanvas"></canvas>
+    <div class="align-ctl">
+      <div id="alignInfo" class="muted small"></div>
+      <div class="row"><input id="alignText" type="text" data-kp="coord" placeholder="例：N3611.595 E14025.107 ／ RJAH ／ HUC 270/5" /><button type="button" id="alignAdd" class="btn primary">十字の位置＝この地点</button></div>
+      <div class="muted small">指で画像を動かし、2本指（ホイール）で拡大。十字の中心を知っている場所に合わせて入力します。</div>
+      <div id="alignRefs"></div>
+    </div>
+  </aside>
+  <div id="mezBar" class="mez-bar hidden" role="alert" aria-label="MEZ 警報"></div>
   <div id="fuelPrompt" class="fuel-prompt hidden"><button type="button" id="fuelPromptText" class="btn"></button><button type="button" id="fuelPromptClose" class="btn" aria-label="閉じる">×</button></div>
   <div id="fuelAlert" class="fuel-alert hidden" role="alert"><b id="fuelAlertText"></b><button type="button" id="fuelAlertAck" class="btn">ACK</button></div>
 
@@ -70,9 +102,11 @@
     <div class="sheet-head"><div class="tabs" role="tablist">
       <button type="button" data-tab="route">ルート</button><button type="button" data-tab="log">ログ</button>
       <button type="button" data-tab="aircraft">機体</button><button type="button" data-tab="points">ポイント</button><button type="button" data-tab="proc">手順</button>
+      <button type="button" data-tab="sol">SOL</button><button type="button" data-tab="dol">DOL</button>
     </div><button type="button" class="btn" data-close="dataSheet">閉じる</button></div>
     <div id="tab-route" class="tab-body"></div><div id="tab-log" class="tab-body"></div><div id="tab-aircraft" class="tab-body"></div>
     <div id="tab-points" class="tab-body"></div><div id="tab-proc" class="tab-body"></div>
+    <div id="tab-sol" class="tab-body"></div><div id="tab-dol" class="tab-body"></div>
   </aside>
 
   <aside id="settingsSheet" class="sheet settings" aria-label="設定">
@@ -101,7 +135,7 @@
     <section class="group">
       <h3>ブルズアイ</h3>
       <div class="row wrap">
-        <label class="grow">位置 <input id="bullInput" type="text" placeholder="N3620.844 E14122.459 / MGRS" autocomplete="off" /></label>
+        <label class="grow">位置 <input id="bullInput" type="text" data-kp="coord" data-kp-enter="#bullApply" placeholder="N3620.844 E14122.459 / MGRS" autocomplete="off" /></label>
         <label>名称 <input id="bullName" type="text" maxlength="12" /></label>
         <button type="button" id="bullApply" class="btn primary">設定</button>
       </div>
@@ -114,6 +148,21 @@
         <label>吸い付く範囲 px <input id="rulerSnap" type="number" min="0" max="80" step="2" inputmode="numeric" /></label>
       </div>
       <p class="muted">端点を置く・動かすとき、この範囲内の NAVAID・WPT・STPT 等に吸い付きます（0＝吸い付かない）</p>
+    </section>
+
+    <section class="group">
+      <h3>入力</h3>
+      <div class="row wrap"><label><input type="checkbox" id="icpKeypad" /> 数字・座標の欄でテンキー（ICP）を使う（タッチ端末）</label></div>
+      <p class="muted">座標は上の座標形式（DDM 等）で、記号と小数点を省いて入れられます。例 DDM：N3612234 E14024234 ＝ N36°12.234′ E140°24.234′</p>
+    </section>
+
+    <section class="group">
+      <h3>TAC：臨時空域（SUP・NOTAM）</h3>
+      <div class="row wrap">
+        <label>線の濃さ % <input id="tacTempOpacity" type="number" min="0" max="100" step="10" inputmode="numeric" /></label>
+        <label><input type="checkbox" id="tacTempLabels" /> ラベルを出す</label>
+      </div>
+      <p class="muted">TAC モードでの臨時空域の見え方（NAV では変わりません）</p>
     </section>
 
     <section class="group">
@@ -144,7 +193,7 @@
     <section class="group">
       <h3>座標へ移動</h3>
       <div class="row">
-        <input id="gotoInput" class="grow" type="text" placeholder="DDM / DMS / DD / MGRS / B/E 045/30" autocomplete="off" />
+        <input id="gotoInput" class="grow" type="text" data-kp="coord" data-kp-enter="#gotoBtn" placeholder="DDM / DMS / DD / MGRS / B/E 045/30" autocomplete="off" />
         <button type="button" id="gotoBtn" class="btn">移動</button>
       </div>
       <p id="gotoStatus" class="muted"></p>
@@ -160,6 +209,14 @@
       <p id="navStatus" class="muted"></p>
       <div id="navList"></div>
       <label><input type="checkbox" id="preferOfficial" /> 公式データがあれば OpenAIP の空域・障害物を隠す</label>
+    </section>
+
+    <section class="group">
+      <h3>背景地図（PDF）</h3>
+      <div class="row wrap"><label class="btn">PDF を読み込む<input id="chartFile" type="file" accept="application/pdf,.pdf" multiple hidden></label></div>
+      <p class="muted small">北が上の地図（国土地理院の地図を PDF にしたもの等）。周りに緯度経度の目盛りがあれば自動で位置を合わせます。無ければ「位置合わせ」で基準点を入れます（1点で縮尺から、2点以上でずれを m 表示）。表示はレイヤー「背景地図（PDF）」</p>
+      <p id="chartsStatus" class="muted small"></p>
+      <div id="chartsList"></div>
     </section>
 
     <section class="group">

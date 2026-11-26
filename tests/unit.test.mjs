@@ -887,3 +887,165 @@ test('ルートから飛行場を消すと、つながる手順も外れる（0.
   assert.deepEqual(route.points.map((p) => p.name), ['WP'], 'DST を消す → STAR・APP の点も消える');
   assert.deepEqual([route.procs.STAR, route.procs.APP], [null, null]);
 });
+
+test('背景地図（PDF）：目盛りで自動・基準点1点で縮尺から・2点で当てはめ（0.2.9）', async () => {
+  const G = await import('../js/chart-geo.js');
+  // 地図2（水戸・大洗）の目盛りの文字の中心（pt、pdf.js の文字の寸法から）
+  const lab = [['140°31′', 185.40, 33.49], ['140°32′', 355.08, 33.49], ['140°33′', 524.75, 33.49], ['140°34′', 694.42, 33.49],
+    ['36°20′', 24.75, 59.33], ['36°19′', 24.75, 269.22], ['36°18′', 24.75, 479.07], ['36°17′', 24.75, 688.88], ['36°16′', 24.75, 898.64], ['36°15′', 24.75, 1108.35]];
+  const t = G.tickLabels(lab.map(([s, cx, cy]) => ({ s, cx, cy })));
+  assert.equal(t.lon.length, 4);
+  assert.equal(t.lat.length, 6);
+  const m = G.fitTicks(t);
+  assert.ok(m.rmsPt < 0.05, `メルカトルに乗る（${m.rmsPt.toFixed(3)}pt）`);
+  const g = G.pageToGeo(m, 355.08, 479.07);
+  near(g.lat, 36.3, 1e-6); near(g.lon, 140 + 32 / 60, 1e-6);
+  assert.equal(G.scaleDenominator('縮尺: 1 / 25,000'), 25000);
+  // 地図1（百里）：21R を基準に縮尺だけで他の滑走路末端（AIP AD2）を予測。写真の位置（目で拾った）と 15m 以内
+  const thr = { '21R': [36.19324444, 140.41845833, 485.04, 429.12], '21L': [36.19260833, 140.42065833, 507.6, 436.32], '03L': [36.17035833, 140.40825833, 382.08, 716.88], '03R': [36.16971389, 140.41045556, 404.4, 724.8] };
+  const ref = (k) => ({ lat: thr[k][0], lon: thr[k][1], x: thr[k][2], y: thr[k][3] });
+  const m1 = G.fitRefs([ref('21R')], 25000);
+  const pt2m = (25000 * 0.0254) / 72;
+  ['21L', '03L', '03R'].forEach((k) => {
+    const p = G.geoToPage(m1, thr[k][0], thr[k][1]);
+    assert.ok(Math.hypot(p.x - thr[k][2], p.y - thr[k][3]) * pt2m < 15, `${k}：1点＋縮尺`);
+  });
+  // 2点：縮尺も当てはめ。残りの点で 15m 以内、ずれ（m）が出る
+  const m2 = G.fitRefs([ref('21R'), ref('03R')], 25000);
+  const p = G.geoToPage(m2, thr['03L'][0], thr['03L'][1]);
+  assert.ok(Math.hypot(p.x - thr['03L'][2], p.y - thr['03L'][3]) * pt2m < 15);
+  const errs = G.refErrors(m2, [ref('21R'), ref('03R')], distanceNm);
+  assert.ok(errs.every((e) => e < 15));
+  // 画像 → 世界座標の行列：画像の中心も緯度経度どおり（1m 未満）
+  const { createProjection } = await import('../js/projection.js');
+  const proj = createProjection();
+  const crop = { x: 21, y: 40 };
+  const s = 3.5;
+  // 画像 2800×3900px を 10×10 のタイルに分けて貼る：右下のタイルの中心で 1m 未満
+  const tile = { u0: 2520, v0: 3510, tw: 280, th: 390 };
+  const [a, b, c, d, e, f] = G.imageAffine(m, crop, s, tile, proj);
+  const u = 2660; const v = 3705;
+  const w = { x: a * (u - tile.u0) + c * (v - tile.v0) + e, y: b * (u - tile.u0) + d * (v - tile.v0) + f };
+  const gg = G.pageToGeo(m, crop.x + u / s, crop.y + v / s);
+  const wp = proj.forward(gg.lat, gg.lon);
+  assert.ok(Math.hypot(w.x - wp.x, w.y - wp.y) * 1000 < 1, 'タイルの中で 1m 未満');
+});
+
+test('印刷：縮尺どおりの紙の mm・ページ割り（のりしろ 1cm）・PDF の組み立て（0.3.0）', async () => {
+  const PL = await import('../js/print-layout.js');
+  const { buildPdf } = await import('../js/pdf-writer.js');
+  const center = { lat: 36.2, lon: 140.4 };
+  const L = PL.layoutPages({ paper: 'A3', landscape: false, den: 25000, nx: 2, ny: 2, center });
+  assert.equal(L.paperW, 297); assert.equal(L.paperH, 420);
+  assert.equal(L.pages.length, 4);
+  // 中心の近くの東西 1km・南北 1km が紙の 40mm（1:25,000）
+  const pg = L.pages[0];
+  const a = PL.geoToPageMm(L, pg, center.lat, center.lon);
+  const e = destination(center, 90, 1 / 1.852);
+  const n = destination(center, 0, 1 / 1.852);
+  near(PL.geoToPageMm(L, pg, e.lat, e.lon).x - a.x, 40, 0.05, '東西 1km＝40mm');
+  near(a.y - PL.geoToPageMm(L, pg, n.lat, n.lon).y, 40, 0.05, '南北 1km＝40mm');
+  // 隣のページ：同じ地点が、のりしろ 10mm 分だけ重なる位置に出る（左のページの右端 10mm＝右のページの左端 10mm）
+  const left = L.pages[0]; const right = L.pages[1];
+  const g = PL.pageMmToGeo(L, left, PL.MARGIN_MM.left + L.mapW - 5, PL.MARGIN_MM.top + 50);
+  near(PL.geoToPageMm(L, right, g.lat, g.lon).x, PL.MARGIN_MM.left + 5, 1e-6, 'のりしろで同じ地点');
+  near(PL.geoToPageMm(L, right, g.lat, g.lon).y, PL.MARGIN_MM.top + 50, 1e-6);
+  // 目盛りの間隔：1:25,000 は 1′（経度 1′ ≒ 60mm）
+  assert.equal(PL.tickStepMin(L), 1);
+  // PDF：ページ数・用紙の大きさ（pt）。pdf.js で開ける
+  const { readFileSync } = await import('node:fs');
+  const jpeg = new Uint8Array(readFileSync(new URL('./fixtures/tiny.jpg', import.meta.url)));
+  const pdf = buildPdf([{ wMm: 297, hMm: 420, jpeg, px: 40, py: 30 }, { wMm: 210, hMm: 297, jpeg, px: 40, py: 30 }]);
+  const pdfjs = await import('/home/claude/pdfjs/node_modules/pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: pdf, verbosity: 0 }).promise;
+  assert.equal(doc.numPages, 2);
+  const v1 = (await doc.getPage(1)).getViewport({ scale: 1 });
+  near(v1.width, 297 * 72 / 25.4, 0.01); near(v1.height, 420 * 72 / 25.4, 0.01);
+  const ops = await (await doc.getPage(2)).getOperatorList();
+  assert.ok(ops.fnArray.includes(pdfjs.OPS.paintImageXObject), '画像が入っている');
+});
+
+/* ==== TAC 1版目：オブジェクト・脅威円・MEZ ==== */
+import { normalizeRings, normalizeObject, beToGeo } from '../js/objects.js';
+import { mezUpdate, formatElapsed } from '../js/mez.js';
+import { symbolPath, sideColor, objNearPoints, objectsSvg } from '../js/obj-render.js';
+
+test('TAC：円の正規化（正の半径だけ・最大3つ・色の既定は赤）', () => {
+  const r = normalizeRings([{ r: 10, color: 'red' }, { r: 0 }, { r: '' }, { r: 20, color: 'purple' }, { r: 30, color: 'blue' }, { r: 40, color: 'green' }]);
+  assert.deepEqual(r, [{ r: 10, color: 'red' }, { r: 20, color: 'red' }, { r: 30, color: 'blue' }]);
+  assert.deepEqual(normalizeRings(null), []);
+});
+
+test('TAC：オブジェクトの既定値（状態は動的だけ、赤い円があれば ACTIVE）', () => {
+  const s = normalizeObject({ kind: 'static', type: 'sam', lat: 36, lon: 140, rings: [{ r: 10 }], status: 'ACTIVE' });
+  assert.equal(s.status, undefined);
+  assert.equal(s.side, 'unknown');
+  assert.equal(s.name, 'SAM／対空');
+  assert.equal(normalizeObject({ kind: 'dynamic', type: 'sam', lat: 36, lon: 140, rings: [{ r: 10, color: 'red' }] }).status, 'ACTIVE');
+  assert.equal(normalizeObject({ kind: 'dynamic', type: 'ship', lat: 36, lon: 140, rings: [{ r: 10, color: 'yellow' }] }).status, 'ASLEEP');
+  assert.equal(normalizeObject({ kind: 'dynamic', type: 'bogus', lat: 36, lon: 140 }).type, 'point');
+  assert.equal(normalizeObject({ type: 'point', lat: 36, lon: 140 }).side, 'none');
+  assert.equal(normalizeObject({ kind: 'dynamic', status: 'DOWN', lat: 0, lon: 0 }).status, 'DOWN');
+});
+
+test('TAC：B/E（磁方位・距離）→ 位置 → B/E の往復', () => {
+  const bull = { lat: 36.3474, lon: 141.3743 };
+  [[90, 20], [315, 75], [181, 150]].forEach(([brg, dist]) => {
+    const p = beToGeo(bull, brg, dist, -8);
+    assert.equal(formatBe(p, bull, -8), `${String(brg).padStart(3, '0')}/${dist}`);
+  });
+  // 磁方位 090、偏差 8°W → 真方位 082
+  const p = beToGeo(bull, 90, 30, -8);
+  assert.ok(Math.abs(bearingTrue(bull, p) - 82) < 0.01);
+  assert.ok(Math.abs(distanceNm(bull, p) - 30) < 0.01);
+});
+
+test('TAC：MEZ（ACTIVE の動的の赤い円だけ・入った時刻・出たら消える）', () => {
+  const sam = { id: 'a', kind: 'dynamic', status: 'ACTIVE', name: 'SA6', desc: '', lat: 36, lon: 140, rings: [{ r: 10, color: 'red' }, { r: 30, color: 'yellow' }] };
+  const memo = new Map();
+  const inside = destination(sam, 0, 9.9);
+  const yellowOnly = destination(sam, 0, 20);
+  assert.equal(mezUpdate(yellowOnly, [sam], 1000, memo).length, 0);
+  assert.deepEqual(mezUpdate(inside, [sam], 2000, memo).map((r) => [r.id, r.since]), [['a', 2000]]);
+  assert.equal(mezUpdate(inside, [sam], 5000, memo)[0].since, 2000);   // 入った時刻は変わらない
+  assert.equal(mezUpdate(yellowOnly, [sam], 6000, memo).length, 0);    // 出たら消える
+  ['DOWN', 'ASLEEP', 'DESTROYED'].forEach((status) => assert.equal(mezUpdate(inside, [{ ...sam, status }], 7000, new Map()).length, 0));
+  assert.equal(mezUpdate(inside, [{ ...sam, kind: 'static' }], 7000, new Map()).length, 0);
+  assert.equal(mezUpdate({ lat: null, lon: null }, [sam], 7000, memo).length, 0);
+  assert.equal(formatElapsed(42), '00:42');
+  assert.equal(formatElapsed(3725), '1:02:05');
+});
+
+test('TAC：記号（形＝種類・色＝陣営）と当たり判定・DESTROYED は描かない', () => {
+  assert.equal(symbolPath('sam'), 'M0-9L9 0 0 9-9 0Z');
+  assert.equal(symbolPath('unknown-type'), symbolPath('point'));
+  assert.equal(sideColor('hostile'), '#ef4444');
+  assert.equal(sideColor('none'), '#22c55e');
+  const view = { width: 800, height: 600, geoToScreen: (lat, lon) => ({ x: (lon - 140) * 100 + 400, y: (36 - lat) * 100 + 300 }) };
+  const a = { id: 'a', kind: 'dynamic', status: 'ACTIVE', type: 'sam', side: 'hostile', name: 'A', desc: '', lat: 36, lon: 140, rings: [{ r: 5, color: 'red' }] };
+  const b = { ...a, id: 'b', name: 'B', lon: 140.5 };
+  assert.deepEqual(objNearPoints(view, [a, b], 402, 300).map((h) => h.objId), ['a']);
+  assert.deepEqual(objNearPoints(view, [{ ...a, status: 'DESTROYED' }], 400, 300), []);
+  assert.ok(objectsSvg(view, [a]).includes('tobj-sam'));
+  assert.ok(!objectsSvg(view, [{ ...a, status: 'DESTROYED' }]).includes('tobj-sam'));
+  assert.ok(objectsSvg(view, [{ ...a, status: 'DOWN' }]).includes('stroke-dasharray="6 6"'));
+});
+
+/* ==== 2026-11-26：選択中の座標形式で記号・小数点なしの入力 ==== */
+test('座標：記号なしの数字を選択中の形式で読む（DDM／DMS／DD）', () => {
+  const near = (p, lat, lon) => p && Math.abs(p.lat - lat) < 1e-6 && Math.abs(p.lon - lon) < 1e-6;
+  assert.ok(near(parseCoordinate('N3612234E14024234', { format: 'DDM' }), 36 + 12.234 / 60, 140 + 24.234 / 60));
+  assert.ok(near(parseCoordinate('3612234 14024234', { format: 'DDM' }), 36 + 12.234 / 60, 140 + 24.234 / 60));
+  assert.ok(near(parseCoordinate('N361214E1402414', { format: 'DMS' }), 36 + 12 / 60 + 14 / 3600, 140 + 24 / 60 + 14 / 3600));
+  assert.ok(near(parseCoordinate('N3612145E14024145', { format: 'DMS' }), 36 + 12 / 60 + 14.5 / 3600, 140 + 24 / 60 + 14.5 / 3600));
+  assert.ok(near(parseCoordinate('N3620123E14040123', { format: 'DD' }), 36.20123, 140.40123));
+  assert.ok(near(parseCoordinate('S3612234W14024234', { format: 'DDM' }), -(36 + 12.234 / 60), -(140 + 24.234 / 60)));
+  // 記号・小数点つきは形式によらず今までどおり
+  ['DDM', 'DMS', 'DD', 'MGRS'].forEach((format) => {
+    assert.ok(near(parseCoordinate("N36°12.234' E140°24.234'", { format }), 36 + 12.234 / 60, 140 + 24.234 / 60));
+    assert.ok(near(parseCoordinate('N3541.370 E13941.502', { format }), 35.6895, 139.6917));
+    assert.ok(near(parseCoordinate('35.6895 139.6917', { format }), 35.6895, 139.6917));
+  });
+  assert.equal(parseCoordinate('N3672234E14024234', { format: 'DDM' }), null);   // 分が 60 以上
+  assert.equal(parseCoordinate('N366014E1402414', { format: 'DMS' }), null);
+});

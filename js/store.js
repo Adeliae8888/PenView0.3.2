@@ -56,6 +56,17 @@ export async function save(key, value) {
   }
 }
 
+/* ==== del ==== 値を消す（背景地図のタイル等）。失敗は通知して false */
+export async function del(key) {
+  try {
+    await run('readwrite', (s) => s.delete(key));
+    return true;
+  } catch (error) {
+    onError(`削除 ${key}`, error);
+    return false;
+  }
+}
+
 /* ==== saveLater ==== 連続変更をまとめて書く。予約済みなら延長しない（毎秒の変更で永遠に保存されない問題の対策）。
  * 書く値は発火時に getValue() で取るので、最新が保存される */
 const timers = new Map();

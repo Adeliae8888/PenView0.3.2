@@ -393,3 +393,72 @@ label.chk { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .demo-bar .demo-tag { color: #c4b5fd; font-weight: 700; letter-spacing: .1em; padding: 0 4px; }
 .demo-bar .demo-phase { color: #ddd6fe; min-width: 3em; font-size: 13px; }
 .demo-bar .btn.active { background: #6d28d9; border-color: #a78bfa; color: #fff; }
+/* 背景地図（PDF）・書き込み・印刷（0.3.0） */
+.map-ctrl .btn.txt { font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.tool-bar { position: fixed; z-index: 26; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 12px); width: min(760px, calc(100% - 90px));
+  background: rgba(12, 18, 32, .94); border: 1px solid #334155; border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
+.tool-bar .btn.active { background: #0e4a6b; border-color: #38bdf8; }
+.tool-bar input[type=text] { flex: 1; min-width: 140px; }
+.tool-bar .num2 { width: 3.2em; }
+.swatches { display: inline-flex; gap: 6px; }
+.swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #1e293b; cursor: pointer; }
+.swatch.active { border-color: #fff; box-shadow: 0 0 0 2px #38bdf8; }
+.tag.ok { font-size: 10px; border: 1px solid #16a34a; border-radius: 4px; padding: 0 4px; color: #86efac; }
+.tag.ref { font-size: 10px; border: 1px solid #0284c7; border-radius: 4px; padding: 0 4px; color: #7dd3fc; }
+.chart-row { border: 1px solid #334155; border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+.chart-row input[type=range] { width: 90px; vertical-align: middle; }
+.align-sheet { position: fixed; inset: 0; z-index: 60; background: #05090f; display: none; flex-direction: column; }
+.align-sheet.open { display: flex; }
+.align-head { display: flex; justify-content: space-between; align-items: center; padding: calc(env(safe-area-inset-top) + 8px) 12px 6px; }
+#alignCanvas { flex: 1; min-height: 200px; width: 100%; touch-action: none; display: block; background: #111; }
+.align-ctl { padding: 8px 12px calc(env(safe-area-inset-bottom) + 10px); display: grid; gap: 6px; max-height: 45%; overflow: auto; }
+.align-ctl .row input { flex: 1; }
+.ref-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid #1e2a40; }
+#overlay .print-page { fill: rgba(56, 189, 248, .06); stroke: #38bdf8; stroke-width: 2; stroke-dasharray: 8 5; }
+#overlay .print-no { fill: #7dd3fc; font-size: 22px; font-weight: 700; opacity: .8; }
+#overlay .print-handle circle { fill: rgba(56, 189, 248, .25); stroke: #38bdf8; stroke-width: 2; }
+#overlay .print-handle circle + circle { fill: #38bdf8; }
+#overlay .print-handle.drag circle { stroke-width: 3; }
+#overlay .anno-text, #overlay .anno-mark { stroke: #0b1220; stroke-width: 3px; paint-order: stroke; font-family: system-ui, sans-serif; font-weight: 700; }
+/* TAC オブジェクト・MEZ・臨時空域（TAC 1版目） */
+#overlay .tobj path { stroke-width: 2; vector-effect: non-scaling-stroke; }
+#overlay .tobj-mark path { stroke-width: 3; stroke-linecap: round; }
+#overlay .tobj text { font-size: 12px; font-weight: 700; paint-order: stroke; stroke: rgba(5, 9, 15, .85); stroke-width: 3px; }
+#overlay .tobj .tobj-st { font-size: 10px; font-weight: 600; opacity: .85; }
+#overlay .tobj-selring { fill: none; stroke: #fff; stroke-width: 1.5; stroke-dasharray: 3 3; }
+#overlay .tobj-ring { fill: none; stroke-width: 1.6; }
+#overlay .tobj-ring.mez { stroke-width: 3.5; animation: flash 1s steps(2) infinite; }
+.mez-bar { position: fixed; z-index: 41; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 56px); display: flex; flex-direction: column; gap: 2px; }
+.mez-row { padding: 6px 16px; background: rgba(185, 28, 28, .95); color: #fff; font-size: 22px; font-weight: 800; letter-spacing: .08em; border-radius: 8px; text-align: center; }
+.mez-row b { margin-right: 8px; }
+table.objs input.w8 { width: 8em; } table.objs input.w14 { width: 14em; } input.num3 { width: 4.5em; }
+.rings label { display: inline-flex; align-items: center; gap: 4px; }
+.nowrap { white-space: nowrap; }
+.mode-tac .nd-sup-airspace, .mode-tac .nd-notam-airspace, .mode-tac .nd-sup-uas { opacity: var(--tac-temp-op, .4); }
+.mode-tac.tac-temp-nolabel .nd-lbl.g-sup-airspace, .mode-tac.tac-temp-nolabel .nd-lbl.g-notam-airspace, .mode-tac.tac-temp-nolabel .nd-lbl.g-sup-uas { display: none; }
+/* ICP 風テンキー（2026-11-26） */
+.icp { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 8px); width: min(380px, calc(100% - 16px));
+  padding: 8px 10px 10px; border: 1px solid #334155; border-radius: 14px; background: #0a0f16; box-shadow: 0 8px 30px rgba(0, 0, 0, .6); user-select: none; -webkit-user-select: none; }
+.icp-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13px; font-weight: 700; }
+.icp-close { min-width: 40px; min-height: 36px; border: 0; background: none; color: var(--muted); font-size: 22px; }
+.icp-ded { margin: 4px 0 8px; padding: 6px 10px; border-radius: 6px; background: #020604; font: 700 22px ui-monospace, Menlo, monospace; color: #4ade80; min-height: 40px; }
+.icp-line { display: flex; gap: 10px; white-space: pre; } .icp-line b { width: 3.2em; color: #16a34a; font-size: 14px; align-self: center; }
+.icp-line:not(.act) { opacity: .7; }
+.icp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.icp-key { position: relative; min-height: 58px; border-radius: 8px; border: 1px solid #3f4a56; background: linear-gradient(#2b3138, #1c2026); color: #f1f5f9; font: 800 24px ui-monospace, Menlo, monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.icp-key small { font: 700 10px system-ui, sans-serif; color: #cbd5e1; letter-spacing: .04em; } .icp-key small b { color: #fde68a; font-size: 12px; }
+.icp-key.fn { font-size: 15px; background: linear-gradient(#262b31, #15181c); color: #e2e8f0; }
+.icp-key.enter { color: #4ade80; }
+.icp-key:active { background: #475569; }
+input.icp-target { outline: 2px solid #4ade80; }
+/* ICP テンキーを画面の半分ほどに（2026-11-27 ユーザー依頼）。横長は左下（右の設定シートと重ならない）、縦長は下半分 */
+.icp { display: flex; flex-direction: column; left: 8px; transform: none; width: calc(50vw - 12px); height: calc(55vh - 8px); min-width: 340px; padding: 10px 12px 12px; }
+.icp-grid { flex: 1; grid-template-rows: repeat(4, 1fr); gap: 8px; }
+.icp-key { min-height: 0; font-size: clamp(24px, 4.2vh, 40px); border-radius: 10px; }
+.icp-key small { font-size: clamp(10px, 1.6vh, 14px); } .icp-key small b { font-size: clamp(12px, 1.9vh, 17px); }
+.icp-key.fn { font-size: clamp(16px, 2.8vh, 26px); }
+.icp-ded { font-size: clamp(22px, 3.6vh, 34px); }
+.icp-line b { font-size: clamp(13px, 2vh, 18px); }
+.icp-head { font-size: 15px; }
+.icp-behead { font: 700 14px system-ui, sans-serif; color: #86efac; margin-bottom: 2px; } .icp-behead b { font-family: ui-monospace, Menlo, monospace; font-size: 18px; color: #4ade80; margin-left: 6px; }
+@media (orientation: portrait) { .icp { left: 0; right: 0; bottom: 0; width: 100%; min-width: 0; height: 50vh; border-radius: 14px 14px 0 0; } }

@@ -166,7 +166,7 @@ function labelsSvg(view, settings, win) {
       const box = labelBox(s, sub ? [name, sub] : [name]);
       if (overlaps(box, placed)) return;
       placed.push(box);
-      out.push(`<text class="nd-lbl ${it.k}" x="${s.x.toFixed(1)}" y="${s.y.toFixed(1)}" text-anchor="middle">${esc(name)}${sub ? `<tspan x="${s.x.toFixed(1)}" dy="${LINE_PX}">${esc(sub)}</tspan>` : ''}</text>`);
+      out.push(`<text class="nd-lbl ${it.k} g-${group}" x="${s.x.toFixed(1)}" y="${s.y.toFixed(1)}" text-anchor="middle">${esc(name)}${sub ? `<tspan x="${s.x.toFixed(1)}" dy="${LINE_PX}">${esc(sub)}</tspan>` : ''}</text>`);
     });
   });
   return out.join('');

@@ -10,14 +10,17 @@ import { saveRoutes } from './route.js';
 import { now, formatClock } from './clock.js';
 import { COORD_FORMATS, formatLatLon, formatBe, parseCoordinate } from './coords.js';
 import { bearingTrue, distanceNm, toMagnetic, formatBearing, formatVariation } from './geo.js';
+import { gpsDiagnosis } from './gps.js';
 import { startGps, stopGps, isGpsOn, startSim, stopSim, isSimOn, updateSim, setManualOwn } from './gps.js';
 import { startRouteDemo, stopRouteDemo, demoState, setDemoSpeed, toggleDemoPause } from './demo.js';
 import { esc, fmtLimit } from './map-render.js';
 import { editingOpen } from './ui-proc.js';
+import { tacActionsHtml, tacAction } from './ui-objects.js';
+import { openUserPointEditor } from './ui-data.js';
 
 const $ = (id) => document.getElementById(id);
-const LAYER_LABELS = { land: '陸地', airspace: '空域', airports: '飛行場', navaids: 'NAVAID', obstacles: '障害物', grid: 'グリッド', procedures: '手順（SID/STAR/APP）' };
-const GPS_LABELS = { off: 'GPS OFF', acquiring: 'GPS 捕捉中', ok: 'GPS', lost: 'GPS LOST', denied: 'GPS 不可', sim: 'SIM' };
+const LAYER_LABELS = { land: '陸地', airspace: '空域', airports: '飛行場', navaids: 'NAVAID', obstacles: '障害物', grid: 'グリッド', procedures: '手順（SID/STAR/APP）', charts: '背景地図（PDF）', draw: '書き込み', objects: 'TAC オブジェクト' };
+const GPS_LABELS = { off: 'GPS OFF', acquiring: 'GPS 捕捉中', ok: 'GPS', lost: 'GPS LOST', denied: 'GPS 不可', sim: 'SIM', insecure: 'GPS 不可（https でない）' };
 
 export function showBanner(text) {
   const b = $('banner');
@@ -70,6 +73,8 @@ export function renderTopBar() {
   const s = state.settings;
   document.body.classList.toggle('mode-tac', s.mode === 'TAC');
   document.body.classList.toggle('mode-nav', s.mode === 'NAV');
+  document.body.classList.toggle('tac-temp-nolabel', s.tacTempLabels === false);
+  document.body.style.setProperty('--tac-temp-op', String(Math.max(0, Math.min(100, Number(s.tacTempOpacity ?? 40))) / 100));
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === s.mode)));
   const pill = $('gpsPill');
   pill.textContent = GPS_LABELS[state.gpsStatus] || 'GPS';
@@ -110,7 +115,21 @@ export function renderInfo(hits) {
     <table class="kv">${coordRows}<tr><th>B/E</th><td class="mono">${esc(s.bullseye.name)} ${esc(formatBe(sel, s.bullseye, v))}</td></tr>${fromOwn}</table>
     ${list('近くの施設', (hits?.near || []).map((n) => n.label))}
     ${list('この地点の空域', hits?.airspaces || [])}
+    ${sel.userId ? '<div class="row wrap actions"><button type="button" class="btn primary" data-act="upedit">ユーザーポイントの編集</button></div>' : ''}
+    ${s.mode === 'TAC' ? tacActionsHtml(sel) : navActionsHtml(sel)}
     <div class="row wrap actions">
+      ${s.mode === 'TAC' ? '' : '<button type="button" class="btn" data-act="bingo">BINGO 地点に設定</button>'}
+      <button type="button" class="btn" data-act="bull">ブルズアイに設定</button>
+      <button type="button" class="btn" data-act="own">自機をここに</button>
+    </div>
+    ${editingOpen() ? '<div class="row wrap actions"><button type="button" class="btn primary" data-act="editor">手順エディターへ</button></div>' : ''}
+    <p id="infoStatus" class="muted"></p>`;
+  sheet.classList.add('open');
+}
+
+/* ==== navActionsHtml ==== 地点カーソル（NAV）のボタン：STPT・DIRECT・代替経路・ユーザーポイント（TAC は ui-objects.js tacActionsHtml） */
+function navActionsHtml(sel) {
+  return `<div class="row wrap actions">
       <button type="button" class="btn primary" data-act="stpt">STPT 追加</button>
       <button type="button" class="btn primary" data-act="direct">DIRECT</button>
       <button type="button" class="btn" data-act="altn">代替経路に追加</button>
@@ -118,15 +137,7 @@ export function renderInfo(hits) {
     <div class="row wrap actions">
       <input type="text" id="upNameInfo" placeholder="ポイント名" maxlength="12" value="${esc(sel.name || '')}" />
       <button type="button" class="btn" data-act="upt">ユーザーポイント登録</button>
-    </div>
-    <div class="row wrap actions">
-      <button type="button" class="btn" data-act="bingo">BINGO 地点に設定</button>
-      <button type="button" class="btn" data-act="bull">ブルズアイに設定</button>
-      <button type="button" class="btn" data-act="own">自機をここに</button>
-    </div>
-    ${editingOpen() ? '<div class="row wrap actions"><button type="button" class="btn primary" data-act="editor">手順エディターへ</button></div>' : ''}
-    <p id="infoStatus" class="muted"></p>`;
-  sheet.classList.add('open');
+    </div>`;
 }
 
 /* ==== renderPickList ==== 近くに複数の地点があるとき、どれを選ぶかのリスト。onPick(候補) */
@@ -150,12 +161,15 @@ export function renderSettings() {
   $('gpsToggle').textContent = isGpsOn() ? 'GPS 受信停止' : 'GPS 受信開始';
   $('simToggle').textContent = isSimOn() ? '模擬飛行 停止' : '模擬飛行 開始';
   $('simMode').disabled = isSimOn();
-  $('gpsDetail').textContent = GPS_LABELS[state.gpsStatus];
+  $('gpsDetail').textContent = [GPS_LABELS[state.gpsStatus], gpsDiagnosis()].filter(Boolean).join(' — ');
   $('bullName').value = s.bullseye.name || '';
   $('bullInput').placeholder = formatLatLon(s.bullseye.lat, s.bullseye.lon, s.coordFormat);
   document.querySelectorAll('input[name="varMode"]').forEach((r) => { r.checked = r.value === s.varMode; });
   $('manualVar').value = s.manualVar;
   $('rulerSnap').value = s.rulerSnapPx;
+  $('tacTempOpacity').value = s.tacTempOpacity ?? 40;
+  $('icpKeypad').checked = s.icpKeypad !== false;
+  $('tacTempLabels').checked = s.tacTempLabels !== false;
   $('manualVar').disabled = s.varMode !== 'manual';
   const cv = currentVariation();
   $('varStatus').textContent = `使用中 ${formatVariation(cv.value)}（${{ gsi: '国土地理院 近似式・自機位置', manual: '手動', 'manual-fallback': '近似式の範囲外のため手動値' }[cv.source]}）`;
@@ -199,6 +213,9 @@ function bindInfoSheet(actions) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act || !sel) return;
     if (['stpt', 'direct', 'altn', 'upt', 'bingo'].includes(act)) { pointOption(act, sel); return; }
+    const tac = tacAction(act, sel);
+    if (tac === 'keep') return;
+    if (act === 'upedit') { openUserPointEditor(sel.userId); return; }
     if (act === 'editor') emit('toEditor', sel.name || formatLatLon(sel.lat, sel.lon, 'DD'));
     if (act === 'bull') updateSettings({ bullseye: { ...state.settings.bullseye, lat: sel.lat, lon: sel.lon } });
     if (act === 'own') { setManualOwn(sel.lat, sel.lon); updateSettings({ manualOwn: { lat: sel.lat, lon: sel.lon } }); }
@@ -299,6 +316,9 @@ function bindSettingsSheet(actions) {
   });
   document.querySelectorAll('input[name="varMode"]').forEach((r) => r.addEventListener('change', () => { updateSettings({ varMode: r.value }); renderSettings(); }));
   $('rulerSnap').addEventListener('change', () => { updateSettings({ rulerSnapPx: Math.max(0, Math.min(80, Number($('rulerSnap').value) || 0)) }); renderSettings(); });
+  $('tacTempOpacity').addEventListener('change', () => updateSettings({ tacTempOpacity: Math.max(0, Math.min(100, Number($('tacTempOpacity').value) || 0)) }));
+  $('icpKeypad').addEventListener('change', () => updateSettings({ icpKeypad: $('icpKeypad').checked }));
+  $('tacTempLabels').addEventListener('change', () => updateSettings({ tacTempLabels: $('tacTempLabels').checked }));
   $('manualVar').addEventListener('change', () => { updateSettings({ manualVar: Number($('manualVar').value) || 0 }); renderSettings(); });
   $('gotoBtn').addEventListener('click', () => {
     const p = parseCoordinate($('gotoInput').value, coordCtx());

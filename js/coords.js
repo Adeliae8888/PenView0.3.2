@@ -157,7 +157,30 @@ export function fromMgrs(text) {
 }
 
 /* ==== 入力解析 ==== */
-function parseAngle(raw, isLat) {
+/* 入力の座標形式（トップ画面で選択中の形式。setInputFormat で設定）。記号（° ′ "）と小数点を省いた数字だけの入力をこの形式で読む */
+let inputFormat = 'DDM';
+export function setInputFormat(format) { inputFormat = format || 'DDM'; }
+const MIN_SEC_LIMIT = 60;
+
+/* ==== parseCompact ==== 記号なしの数字の並び（"3612234"）を形式どおりに読む。度の桁（緯度 2・経度 3）の後ろを
+ * DDM＝分（2桁＋小数）、DMS＝分2桁・秒（2桁＋小数）、DD＝度の小数。frac＝入力にあった小数点以下（"3612.234" の 234） */
+function parseCompact(digits, frac, isLat, format) {
+  const d = isLat ? 2 : 3;
+  const deg = Number(digits.slice(0, d));
+  const rest = digits.slice(d);
+  const num = (whole, f) => Number(`${whole || '0'}${f ? `.${f}` : ''}`);
+  if (format === 'DD' && frac === undefined) return num(String(deg), rest);
+  if (format === 'DMS' && (frac === undefined || rest.length === 4)) {
+    const mm = Number(rest.slice(0, 2) || 0);
+    const ss = rest.length > 4 ? num(rest.slice(2, 4), rest.slice(4)) : num(rest.slice(2, 4), frac);
+    return mm < MIN_SEC_LIMIT && ss < MIN_SEC_LIMIT ? deg + mm / 60 + ss / 3600 : NaN;
+  }
+  // DDM（MGRS・B/E を選んでいるときも F-16 形式の DDM で読む）。小数点があれば元の「DDMM.MMM」
+  const mm = frac === undefined ? num(rest.slice(0, 2), rest.slice(2)) : num(rest, frac);
+  return mm < MIN_SEC_LIMIT ? deg + mm / 60 : NaN;
+}
+
+function parseAngle(raw, isLat, format = inputFormat) {
   let s = raw.trim().toUpperCase();
   let sign = 1;
   const hemi = s.match(/[NSEW]/);
@@ -171,20 +194,21 @@ function parseAngle(raw, isLat) {
   if (!parts.length || parts.some((p) => !Number.isFinite(p))) return null;
   let value;
   if (parts.length === 1) {
-    const digits = s.trim().split('.')[0].replace(/\D/g, '');
-    const degDigits = isLat ? 2 : 3;
-    // "3541.370"（DDMM.MMM 連結）と "35.6895"（10進度）を桁数で区別
-    value = digits.length > degDigits ? Math.floor(parts[0] / 100) + (parts[0] % 100) / 60 : parts[0];
+    const [whole, frac] = s.replace(/[°º'′"″:\s]/g, '').split('.');
+    const digits = whole.replace(/\D/g, '');
+    // "3541.370"・"3612234"（度の桁より長い連結）は形式どおりに、"35.6895"（10進度）はそのまま
+    value = digits.length > (isLat ? 2 : 3) ? parseCompact(digits, frac, isLat, format) : parts[0];
   } else {
     value = parts[0] + (parts[1] || 0) / 60 + (parts[2] || 0) / 3600;
   }
   const limit = isLat ? 90 : 180;
-  return value <= limit ? sign * value : null;
+  return Number.isFinite(value) && value <= limit ? sign * value : null;
 }
 
 /* ==== parseCoordinate ====
  * 受け付ける例：N35°41.370′ E139°41.502′ ／ N3541.370 E13941.502 ／ 35 41 22.2N 139 41 30.1E
- *               35.6895 139.6917 ／ 54SUE1234567890 ／ B/E "045/32"（ctx に bullseye と variation が必要）
+ *               35.6895 139.6917 ／ 54SUE1234567890 ／ 記号なし N3612234E14024234（選択中の形式で読む。ctx.format で指定も可）
+ *               ／ B/E "045/32"（ctx に bullseye と variation が必要）
  * 戻り値：{lat, lon} または null */
 export function parseCoordinate(text, ctx = {}) {
   const raw = String(text || '').trim();
@@ -214,7 +238,7 @@ export function parseCoordinate(text, ctx = {}) {
       lonPart = tokens.slice(tokens.length / 2).join(' ');
     } else return null;
   }
-  const lat = parseAngle(latPart, true);
-  const lon = parseAngle(lonPart, false);
+  const lat = parseAngle(latPart, true, ctx.format || inputFormat);
+  const lon = parseAngle(lonPart, false, ctx.format || inputFormat);
   return lat === null || lon === null ? null : { lat, lon };
 }

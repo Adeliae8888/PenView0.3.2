@@ -19,13 +19,17 @@ const DEFAULT_SETTINGS = {
   aipDefaults: { grad: 3.3, kias: 250, bank: 25 },
   rulerSnapPx: 24,                   // ルーラーの端点が点（NAVAID・WPT・STPT 等）に吸い付く範囲（画面 px、0＝吸い付かない）   // AIP の文章で書かれていない値を補う既定値（上昇勾配 %・旋回の速度 KIAS・バンク °）
   view: { lat: 36.3, lon: 139.5, scale: 0.6 },   // scale = px/km
-  layers: { land: true, airspace: true, airports: true, navaids: true, obstacles: true, grid: false, procedures: true },
+  layers: { land: true, airspace: true, airports: true, navaids: true, obstacles: true, grid: false, procedures: true, charts: true, draw: true, objects: false },   // objects＝TAC オブジェクト（NAV 既定 OFF・TAC 既定 ON）
   airspaceClasses: Object.fromEntries(Object.keys(AIRSPACE_CLASSES).map((k) => [k, !['other', 'info', 'heli', 'glider'].includes(k)])),
   manualOwn: null,                   // GPS なしで手動設定した自機位置
   layersByMode: null,                // { NAV: {layers, airspaceClasses}, TAC: {...} }。モード切替でレイヤー表示を入れ替える
   timeZone: 'Z',                     // 'Z' | 'JST'
   timeOffsetMs: 0,                   // TIME HACK の補正
   keepAwake: true,                   // 画面を消さない（Wake Lock）
+  tacTempOpacity: 40,                // TAC での臨時空域（SUP・NOTAM）の線の濃さ %（TAC 1版目）
+  tacTempLabels: true,               // TAC での臨時空域のラベル表示
+  gpsOn: false,                      // GPS を受信中だったか（起動時に再開する。2026-11-26）
+  icpKeypad: true,                   // 数字・座標の欄で ICP 風テンキーを使う（タッチ端末。2026-11-26）
 };
 
 export const state = {
@@ -59,7 +63,7 @@ export async function loadSettings() {
     const d = structuredClone(DEFAULT_SETTINGS);
     state.settings = {
       ...d, ...saved,
-      layers: { ...d.layers, ...saved.layers },
+      layers: { ...d.layers, objects: saved.mode === 'TAC', ...saved.layers },
       airspaceClasses: { ...d.airspaceClasses, ...saved.airspaceClasses },
       bullseye: { ...d.bullseye, ...saved.bullseye },
       view: { ...d.view, ...saved.view },
@@ -76,7 +80,7 @@ export function updateSettings(patch) {
 }
 
 /* ==== switchMode ==== 今のレイヤー表示を元のモードに保存し、新しいモードの記憶を読み込む */
-const TAC_DEFAULT_OFF = ['obstacles', 'navaids', 'procedures'];
+const TAC_DEFAULT_OFF = ['obstacles', 'navaids', 'procedures', 'charts'];
 export function switchMode(mode) {
   const s = state.settings;
   if (mode === s.mode) return;
@@ -85,10 +89,10 @@ export function switchMode(mode) {
   // 初めてのモード：基本レイヤーは引き継ぎ、読み込みデータ（nd:*）はそのモードの既定値に任せる
   const base = Object.fromEntries(Object.entries(s.layers).filter(([k]) => !k.startsWith('nd:')));
   const next = byMode[mode] || {
-    layers: { ...base, ...Object.fromEntries(TAC_DEFAULT_OFF.map((k) => [k, mode !== 'TAC' && s.layers[k]])) },
+    layers: { ...base, ...Object.fromEntries(TAC_DEFAULT_OFF.map((k) => [k, mode !== 'TAC' && s.layers[k]])), objects: mode === 'TAC' },
     airspaceClasses: { ...s.airspaceClasses },
   };
-  updateSettings({ mode, layersByMode: byMode, layers: { ...DEFAULT_SETTINGS.layers, ...next.layers }, airspaceClasses: { ...s.airspaceClasses, ...next.airspaceClasses } });
+  updateSettings({ mode, layersByMode: byMode, layers: { ...DEFAULT_SETTINGS.layers, objects: mode === 'TAC', ...next.layers }, airspaceClasses: { ...s.airspaceClasses, ...next.airspaceClasses } });
 }
 
 /* ==== currentVariation ==== 使用中の偏差（度, W=負）と出所 */

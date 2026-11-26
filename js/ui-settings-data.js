@@ -1,5 +1,6 @@
 /* ==== ui-settings-data.js ==== 設定画面：NAV データの読込・一覧・表示切替、項目別の書き出し・読込 */
 import { state, emit, updateSettings } from './state.js';
+import { objects, mergeObjects } from './objects.js';
 import { importFiles, navIndex, removeGroup, airacExpired, exportNavData, importNavData, GROUPS } from './navdata.js';
 import { groupOn } from './nav-render.js';
 import { routes, mergeRoutes } from './route.js';
@@ -12,7 +13,7 @@ import { esc } from './map-render.js';
 
 const $ = (id) => document.getElementById(id);
 const IO_KINDS = [
-  ['routes', 'ルート'], ['aircraft', '機体（形態を含む）'], ['navdata', 'NAV データ'], ['userPoints', 'ユーザーポイント'], ['procedures', '手順（SID/TRANSITION/STAR/APP）と AIP の滑走路'], ['settings', '設定'], ['all', '全データ'],
+  ['routes', 'ルート'], ['aircraft', '機体（形態を含む）'], ['navdata', 'NAV データ'], ['userPoints', 'ユーザーポイント'], ['procedures', '手順（SID/TRANSITION/STAR/APP）と AIP の滑走路'], ['settings', '設定'], ['objects', 'TAC オブジェクト（SOL・DOL）'], ['all', '全データ'],
 ];
 const fmtDate = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : '—');
 
@@ -65,6 +66,7 @@ function collect(kind) {
   if (all || kind === 'userPoints') data.userPoints = userPoints();
   if (all || kind === 'procedures') { data.procedures = procedures(); data.aipRunways = aipRunwayIndex(); }
   if (all || kind === 'settings') data.settings = state.settings;
+  if (all || kind === 'objects') data.objects = objects();
   return data;
 }
 
@@ -100,6 +102,7 @@ export async function applyImport(data, only = 'all') {
     done.push('手順');
   }
   if (use('settings')) { updateSettings({ ...data.settings }); done.push('設定'); }
+  if (use('objects')) { mergeObjects(data.objects); done.push('TAC オブジェクト'); }
   if (!done.length) throw new Error('このファイルには選んだ項目が入っていません');
   return done;
 }

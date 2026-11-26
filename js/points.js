@@ -32,6 +32,19 @@ export function addUserPoint(p) {
   return point;
 }
 
+/* ==== updateUserPoint ==== 名前（大文字・12文字）・位置・メモを直す（2026-11-27）。直した点を返す。名前が空・位置が数でないときは直さない */
+export function updateUserPoint(id, patch) {
+  const p = sources.userPoints.find((u) => u.id === id);
+  if (!p) return null;
+  const name = patch.name === undefined ? p.name : String(patch.name).trim().toUpperCase().slice(0, 12);
+  const lat = patch.lat === undefined ? p.lat : Number(patch.lat);
+  const lon = patch.lon === undefined ? p.lon : Number(patch.lon);
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  Object.assign(p, { name, lat, lon, note: patch.note === undefined ? p.note : String(patch.note).slice(0, 40) });
+  saveUserPoints();
+  return p;
+}
+
 export function removeUserPoint(id) {
   sources.userPoints = sources.userPoints.filter((p) => p.id !== id);
   saveUserPoints();

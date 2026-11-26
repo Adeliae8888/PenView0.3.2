@@ -38,6 +38,9 @@ export function buildGeoLayer(group, proj, data) {
     group.appendChild(path);
   };
   if (data.land) add('land', data.land.rings.map((r) => ringToPath(r, proj)).join(''));
+  const charts = document.createElementNS(SVG_NS, 'g');   // 背景地図（PDF）：陸地の上・空域の下（0.3.0）
+  charts.setAttribute('class', 'charts-layer');
+  group.appendChild(charts);
   const byClass = {};
   data.airspace.forEach((a) => { (byClass[a.c] ||= []).push(ringToPath(a.g, proj)); });
   Object.entries(byClass).forEach(([cls, paths]) => add(`as as-${cls}`, paths.join(''), { 'data-as': cls }));
@@ -46,6 +49,7 @@ export function buildGeoLayer(group, proj, data) {
 /* ==== applyGeoVisibility ==== レイヤー・空域種別の表示切替。hideOpenAip＝公式データ優先で OpenAIP 空域を隠す */
 export function applyGeoVisibility(group, settings, hideOpenAip = false) {
   group.querySelector('.land')?.classList.toggle('off', !settings.layers.land);
+  group.querySelector('.charts-layer')?.classList.toggle('off', !settings.layers.charts);
   group.querySelectorAll('[data-as]').forEach((p) => {
     p.classList.toggle('off', hideOpenAip || !settings.layers.airspace || !settings.airspaceClasses[p.dataset.as]);
   });
@@ -209,7 +213,7 @@ function drawUserPoints(view, items) {
 }
 
 /* ==== drawOverlay ==== 画面座標の記号層を丸ごと描き直す（毎フレーム最大1回）。nav = {route, plan, userPoints}
- * extra = { navSvg: 読み込みデータの点・ラベル, hideObstacles: 公式障害物があるので OpenAIP を隠す } */
+ * extra = { navSvg: 読み込みデータの点・ラベル, hideObstacles: 公式障害物があるので OpenAIP を隠す, objSvg: TAC オブジェクト, topSvg: 最前面 } */
 export function drawOverlay(el, view, state, variation, nav = null, extra = {}) {
   const s = state.settings;
   const tac = s.mode === 'TAC';
@@ -223,6 +227,7 @@ export function drawOverlay(el, view, state, variation, nav = null, extra = {}) 
     drawBullseye(view, s.bullseye, variation, tac),
     drawUserPoints(view, nav?.userPoints || []),
     drawRoute(view, nav, !tac),
+    extra.objSvg || '',
     drawDirectArm(view, state.directArm, state.own),
     drawSelection(view, state.selection),
     drawOwnship(view, state.own),
@@ -253,7 +258,7 @@ export function nearPoints(view, state, sx, sy, nav = null, radius = 22) {
     if (d < radius) near.push({ kind, d: d - 5, label: label(it), name: it.name, lat: it.lat, lon: it.lon, ...extra(it) });
   });
   pickGeo(nav?.route?.points || [], 'stpt', (p) => `STPT ${p.name}`, (p) => ({ pointId: p.id }));
-  pickGeo(nav?.userPoints || [], 'user', (u) => `${u.name}（ユーザー）`);
+  pickGeo(nav?.userPoints || [], 'user', (u) => `${u.name}（ユーザー）`, (u) => ({ userId: u.id }));
   const pick = (items, kind, label) => items.forEach((it) => {
     const p = view.geoToScreen(it.p[1], it.p[0]);
     const d = Math.hypot(p.x - sx, p.y - sy);

@@ -26,7 +26,7 @@ export function aipRunwayIndex() {
 }
 
 /* ==== pdfjs ==== pdf.js を必要なときだけ読む（同梱。オフラインでも可） */
-function pdfjs() {
+export function pdfjs() {
   pdfjsPromise ||= import('../vendor/pdfjs/pdf.min.mjs').then((m) => {
     m.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
     return m;

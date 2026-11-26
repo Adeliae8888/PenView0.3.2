@@ -5,7 +5,7 @@ import { createProjection } from './projection.js';
 import { createView, attachGestures } from './map-view.js';
 import { buildGeoLayer, applyGeoVisibility, drawOverlay, scaleBar, hitTest, nearPoints } from './map-render.js';
 import { bindUi, renderDataPanel, renderTopBar, renderInfo, renderSettings, renderCursor, renderPickList, showBanner, renderDemoBar } from './ui.js';
-import { setManualOwn } from './gps.js';
+import { setManualOwn, resumeGps, gpsDiagnosis } from './gps.js';
 import { loadAircraft } from './aircraft.js';
 import { loadRoutes, activeRoute } from './route.js';
 import { loadUserPoints, setPointSources } from './points.js';
@@ -15,13 +15,24 @@ import { buildNavGeo, drawNavOverlay, navHits, navNearPoints, navCatalogPoints, 
 import { now } from './clock.js';
 import { bindNavUi, renderNavOverlays } from './ui-nav.js';
 import { renderRouteTab, bindRouteTab, renderLogTab } from './ui-route.js';
-import { renderAircraftTab, bindAircraftTab, renderPointsTab, bindPointsTab } from './ui-data.js';
+import { renderAircraftTab, bindAircraftTab, renderPointsTab, bindPointsTab, bindUserPointEditor } from './ui-data.js';
 import { renderProcTab, bindProcTab, fillFromMap } from './ui-proc.js';
 import { loadProcedures } from './procedures.js';
 import { loadAipRunways } from './aip-import.js';
 import { procSvg, bindLabelDrag, bumpProcContext, syncProcRoutes } from './proc-wire.js';
 import { initAndroid } from './android.js';
 import { rulerOn, toggleRuler, rulerTap, rulerGrab, rulerDrag, rulerDrop, rulerSvg } from './ruler.js';
+import { loadCharts, chartsLayerSvg } from './charts.js';
+import { loadAnnotations } from './annotations.js';
+import { bindCharts, renderChartsList } from './ui-charts.js';
+import { bindDraw, drawSvg, drawHandlers } from './ui-draw.js';
+import { bindPrint, printSvg, printHandlers } from './ui-print.js';
+import { loadObjects, objects } from './objects.js';
+import { objectsSvg, objNearPoints } from './obj-render.js';
+import { mezIds } from './mez.js';
+import { bindIcp } from './icp.js';
+import { setInputFormat } from './coords.js';
+import { bindObjects, renderSolTab, renderDolTab, bindObjTab, refreshMez, objTabEditing } from './ui-objects.js';
 
 const $ = (id) => document.getElementById(id);
 const DATA_FILES = ['land', 'airspace', 'airports', 'navaids', 'obstacles'];
@@ -33,6 +44,7 @@ let openTab = 'route';
 const TABS = {
   route: [renderRouteTab, bindRouteTab], log: [renderLogTab, null], aircraft: [renderAircraftTab, bindAircraftTab],
   points: [renderPointsTab, bindPointsTab], proc: [renderProcTab, bindProcTab],
+  sol: [renderSolTab, bindObjTab], dol: [renderDolTab, bindObjTab],
 };
 const WIDE_SCALE = 1.0;              // px/km 未満を「広域」とする
 const NAVGEO_REFRESH_MS = 60000;      // SUP/NOTAM の有効期間で区域を出し入れするため1分ごとに作り直す
@@ -59,13 +71,24 @@ function requestDraw() {
     // 広域ではルート線（TACAN 以外）を隠す
     $('map').classList.toggle('zoom-wide', view.scale < WIDE_SCALE);
     const hides = officialHides(state.settings);
-    drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, topSvg: rulerSvg(view, currentVariation().value, state.cursor) });
+    drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, objSvg: objLayerSvg(), topSvg: drawSvg(view, state.settings.layers.draw) + printSvg(view) + rulerSvg(view, currentVariation().value, state.cursor) });
     const bar = scaleBar(view);
     $('scaleBar').style.width = `${bar.px}px`;
     $('scaleLabel').textContent = `${bar.nm} nm`;
     const c = view.center();
     $('compassNeedle').setAttribute('transform', `rotate(${view.screenAngle(c.lat, c.lon, 0).toFixed(1)})`);
   });
+}
+
+/* ==== objLayerSvg ==== TAC オブジェクトの層（レイヤー OFF なら空）。選択中は枠、MEZ 警報中は赤い円を強調 */
+function objLayerSvg() {
+  if (!state.settings.layers.objects) return '';
+  return objectsSvg(view, objects(), { selected: state.selection?.objId || null, warn: mezIds() });
+}
+
+/* ==== objHits ==== 画面の (sx,sy) の近くの TAC オブジェクト（レイヤー OFF なら無し） */
+function objHits(sx, sy, radius) {
+  return state.settings.layers.objects ? objNearPoints(view, objects(), sx, sy, radius) : [];
 }
 
 /* ==== applyOrientation ==== ◎ ON は自機を中央に固定。向き：track＝航跡（Track）を上（針路不明・静止中は North-up）／north＝真北を上／free＝回さない */
@@ -152,7 +175,7 @@ function refreshCatalog() {
 }
 
 function selectHit(hit, geo) {
-  state.selection = hit ? { lat: hit.lat, lon: hit.lon, name: hit.name, pointId: hit.pointId, elev: hit.elev } : geo;
+  state.selection = hit ? { lat: hit.lat, lon: hit.lon, name: hit.name, pointId: hit.pointId, elev: hit.elev, objId: hit.objId, userId: hit.userId } : geo;
   state.cursor = { lat: state.selection.lat, lon: state.selection.lon };
   renderCursor();
   renderInfo(lastHits);
@@ -164,7 +187,7 @@ function snapAt(sx, sy) {
   const radius = Number(state.settings.rulerSnapPx) || 0;
   const geo = view.screenToGeo(sx, sy);
   if (radius <= 0) return geo;
-  const near = [...nearPoints(view, state, sx, sy, navContext(), radius), ...navNearPoints(view, state, sx, sy, win, radius)];
+  const near = [...nearPoints(view, state, sx, sy, navContext(), radius), ...navNearPoints(view, state, sx, sy, win, radius), ...objHits(sx, sy, radius)];
   near.sort((a, b) => a.d - b.d);
   return near[0] ? { lat: near[0].lat, lon: near[0].lon, name: near[0].name } : geo;
 }
@@ -179,6 +202,31 @@ function rulerHandlers() {
   };
 }
 
+/* ==== toolHandlers ==== 地図の道具（印刷の枠・書き込み・ルーラー）：タップは順に聞き、つかんだ道具にドラッグを渡す（0.3.0） */
+function toolHandlers() {
+  const tools = [printHandlers(), drawHandlers(), rulerHandlers()];
+  let active = null;
+  return {
+    onAnyTap: (sx, sy) => tools.some((t) => t.onAnyTap?.(sx, sy)),
+    grab: (sx, sy) => { active = tools.find((t) => t.grab?.(sx, sy)) || null; return !!active; },
+    dragTo: (sx, sy) => { active?.dragTo(sx, sy); requestDraw(); },
+    drop: () => { active?.drop(); active = null; requestDraw(); },
+  };
+}
+
+/* ==== printSource ==== 印刷：地図と同じ描画に要るもの（アプリの CSS・NAV データ・手順・書き込み） */
+async function printSource() {
+  const css = await fetch('./css/app.css').then((r) => r.text()).catch(() => '');
+  const hides = officialHides(state.settings);
+  return {
+    css, state, nav: navContext(), variation: currentVariation().value, hideObstacles: hides.obstacles, hideOpenAip: hides.airspace,
+    navSvg: (v, st) => drawNavOverlay(v, st, win),
+    navGeo: (pproj) => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); buildNavGeo(g, pproj, state.settings, win); return g.innerHTML; },
+    procSvg: (v) => procSvg(v),
+    annoSvg: (v) => drawSvg(v, true),
+  };
+}
+
 /* ==== handleTap ==== 地点カーソル＋オプション（PC はクリック、タッチは長押し）。近くに複数あればリストで選ぶ */
 function handleTap(sx, sy) {
   const geo = view.screenToGeo(sx, sy);
@@ -186,7 +234,7 @@ function handleTap(sx, sy) {
   lastHits = hitTest(view, state, sx, sy, geo, nav);
   const extra = navHits(view, state, sx, sy, geo, win);
   const seen = new Set();
-  lastHits.near = [...lastHits.near, ...extra.near].sort((a, b) => a.d - b.d).filter((h) => !seen.has(h.label) && seen.add(h.label));
+  lastHits.near = [...objHits(sx, sy), ...lastHits.near, ...extra.near].sort((a, b) => a.d - b.d).filter((h) => !seen.has(h.label) && seen.add(h.label));
   lastHits.airspaces = [...lastHits.airspaces, ...extra.areas];
   $('dataSheet').classList.remove('open');
   $('settingsSheet').classList.remove('open');
@@ -209,10 +257,12 @@ function wireEvents() {
     onGestureEnd: () => { if (gestureActive) { gestureActive = false; applyOrientation(); } },
     onPoint: (sx, sy) => { state.cursor = view.screenToGeo(sx, sy); renderCursor(); if (rulerOn()) requestDraw(); },
     zoomAnchor: followAnchor,
-    ...rulerHandlers(),
+    ...toolHandlers(),
   });
   $('rulerBtn').addEventListener('click', () => { $('rulerBtn').classList.toggle('active', toggleRuler()); requestDraw(); });
-  on('own', (own) => { onOwnUpdate(own); applyOrientation(); renderDataPanel(); requestDraw(); });
+  on('own', (own) => { onOwnUpdate(own); applyOrientation(); renderDataPanel(); refreshMez(); requestDraw(); });
+  // SOL・DOL の一覧で直したときは一覧を作り直さない（方位から距離へ移る間に入力が消えないように）
+  on('objects', () => { refreshMez(); if (!objTabEditing()) renderTab(); requestDraw(); });
   on('route', () => { bumpProcContext(); syncProcRoutes(); renderDataPanel(); renderNavOverlays(); renderTab(); refreshNavGeo(); requestDraw(); });
   on('navdata', () => { refreshCatalog(); refreshNavGeo(true); if (syncProcRoutes()) emit('route'); requestDraw(); });
   on('proc', () => { bumpProcContext(); if (syncProcRoutes()) emit('route'); requestDraw(); });   // 手順の作図を直したら、それを使う手順（TRANSITION 等）・ルートの点も直す
@@ -221,15 +271,19 @@ function wireEvents() {
   $('compass').addEventListener('click', () => updateSettings({ follow: false, orient: 'north' }));
   setInterval(() => { refreshNavGeo(); requestDraw(); }, NAVGEO_REFRESH_MS);
   on('alert', renderNavOverlays);
-  setInterval(() => { renderNavOverlays(); renderDataPanel(); }, 1000);
+  setInterval(() => { renderNavOverlays(); renderDataPanel(); refreshMez(); }, 1000);
   on('tick', () => { renderDataPanel(); requestDraw(); });
   on('demo', renderDemoBar);
-  on('gpsStatus', () => { renderTopBar(); renderDataPanel(); if ($('settingsSheet').classList.contains('open')) renderSettings(); });
+  on('charts', () => { const g = $('geo').querySelector('.charts-layer'); if (g) g.innerHTML = chartsLayerSvg(proj); renderChartsList(); requestDraw(); });
+  on('draw', requestDraw);
+  on('gpsStatus', (st) => { if (st === 'denied' || st === 'insecure') showBanner(`GPS 不可：${gpsDiagnosis()}`); renderTopBar(); renderDataPanel(); if ($('settingsSheet').classList.contains('open')) renderSettings(); });
   on('selection', () => { renderInfo(lastHits); requestDraw(); });
   on('settings', () => {
+    setInputFormat(state.settings.coordFormat);
     renderTopBar();
     renderDataPanel();
     refreshNavGeo();
+    refreshMez();
     applyOrientation();
     if (state.selection) renderInfo(lastHits);
     requestDraw();
@@ -261,6 +315,7 @@ async function boot() {
   }
   setPointSources({ airports: state.data.airports, navaids: state.data.navaids, routePoints: () => activeRoute()?.points || [] });
   buildGeoLayer($('geo'), proj, state.data);
+  await Promise.all([loadCharts(), loadAnnotations(), loadObjects()]);
   refreshCatalog();
   refreshNavGeo(true);
   syncProcRoutes();
@@ -274,10 +329,19 @@ async function boot() {
     redraw: requestDraw,
   });
   bindNavUi({ openSheet });
+  bindCharts({ goTo: (p) => { state.settings.follow = false; view.centerOn(p.lat, p.lon); renderTopBar(); } });
+  bindDraw({ view, snapAt, requestDraw });
+  bindPrint({ view, requestDraw, source: printSource, version: self.APP_VERSION || '' });
+  bindObjects();
+  bindIcp();
+  bindUserPointEditor();
+  setInputFormat(s.coordFormat);
   bindDataSheet();
   wireEvents();
+  emit('charts');   // 起動時に読んだ背景地図を地図へ
   renderNavOverlays();
   if (s.manualOwn) setManualOwn(s.manualOwn.lat, s.manualOwn.lon);
+  resumeGps();   // 前回 GPS を受信していたら再開（手動位置より後＝GPS が優先）
   renderTopBar();
   renderDataPanel();
   applyOrientation();

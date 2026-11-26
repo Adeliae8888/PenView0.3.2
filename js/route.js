@@ -246,3 +246,23 @@ export function mergeRoutes(list) {
   if (!store.activeId && store.routes.length) store.activeId = store.routes[0].id;
   saveRoutes();
 }
+
+/* ==== relinkUserPoint ==== ユーザーポイントを編集したら、それから作った STPT（全ルートの点・代替経路・BINGO 地点）も動かす（2026-11-27）
+ * 同じ点の見分け：位置が編集前と同じで、名前か定義が編集前の名前。直した点の数を返す */
+export function relinkUserPoint(before, after) {
+  let n = 0;
+  const same = (p) => p && p.lat === before.lat && p.lon === before.lon && (p.name === before.name || p.def === before.name);
+  const fix = (p) => {
+    if (!same(p)) return;
+    if (p.name === before.name) p.name = after.name;
+    if (p.def === before.name) p.def = after.name;
+    Object.assign(p, { lat: after.lat, lon: after.lon });
+    n += 1;
+  };
+  store.routes.forEach((r) => {
+    [...r.points, ...(r.alternate || [])].forEach(fix);
+    fix(r.bingoPoint);
+  });
+  if (n) saveRoutes();
+  return n;
+}
