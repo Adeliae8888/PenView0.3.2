@@ -35,3 +35,8 @@ export function formatElapsed(sec) {
   const ss = String(s % 60).padStart(2, '0');
   return s >= 3600 ? `${Math.floor(s / 3600)}:${mm}:${ss}` : `${mm}:${ss}`;
 }
+
+/* ==== mezRows ==== 今警報中の行（判定し直さない。下の帯の表示用） */
+export function mezRows(list, memo = entered) {
+  return [...memo.entries()].sort((a, b) => a[1] - b[1]).map(([id, since]) => ({ id, name: list.find((x) => x.id === id)?.name || '', since }));
+}

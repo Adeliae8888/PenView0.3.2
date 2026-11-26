@@ -16,6 +16,8 @@ import { startRouteDemo, stopRouteDemo, demoState, setDemoSpeed, toggleDemoPause
 import { esc, fmtLimit } from './map-render.js';
 import { editingOpen } from './ui-proc.js';
 import { tacActionsHtml, tacAction } from './ui-objects.js';
+import { hookRowHtml } from './ui-hooks.js';
+import { renderStripSettings } from './ui-strip.js';
 import { openUserPointEditor } from './ui-data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +63,7 @@ export function renderDataPanel() {
   const common = `<div class="dp-row"><span><b>TRK</b>${trk}</span><span><b>GS</b>${fmtNum(own.gs)}</span><span><b>ALT</b>${fmtNum(own.alt)}</span></div>`;
   if (s.mode === 'TAC') {
     el.innerHTML = `<div class="dp-big"><b>OWN B/E</b>${esc(formatBe(own, s.bullseye, v))}</div>${common}
-      <div class="dp-sub">${esc(s.bullseye.name)} ${esc(formatLatLon(s.bullseye.lat, s.bullseye.lon, s.coordFormat))}</div>`;
+      <div class="dp-sub">${esc(s.bullseye.name)} ${esc(formatLatLon(s.bullseye.lat, s.bullseye.lon, s.coordFormat))}</div>${hookRowHtml()}`;
   } else {
     el.innerHTML = `<div class="dp-pos">${esc(formatLatLon(own.lat, own.lon, s.coordFormat))}</div>${common}
       <div class="dp-sub">VAR ${formatVariation(v)} · ${own.source === 'gps' ? `GPS ±${fmtNum(own.acc)}m` : own.source === 'sim' ? '模擬飛行' : '手動位置'}</div>`;
@@ -178,6 +180,7 @@ export function renderSettings() {
   $('airspaceToggles').innerHTML = Object.entries(AIRSPACE_CLASSES).map(([k, l]) => chip('asclass', k, l, s.airspaceClasses[k])).join('');
   document.querySelectorAll('input[name="timeZone"]').forEach((r) => { r.checked = r.value === (s.timeZone || 'Z'); });
   $('hackStatus').textContent = `${formatClock(now())}（補正 ${((s.timeOffsetMs || 0) / 1000).toFixed(0)} 秒）`;
+  renderStripSettings();
   renderNavDataSection();
   renderAipSection();
   renderIoSection();

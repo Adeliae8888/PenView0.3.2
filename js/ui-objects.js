@@ -8,6 +8,7 @@ import { resolvePoint } from './points.js';
 import { now } from './clock.js';
 import { objects, findObject, addObject, updateObject, removeObject, markObject, beToGeo, OBJ_KINDS, OBJ_TYPES, OBJ_SIDES, OBJ_STATUS, RING_COLORS, MAX_RINGS } from './objects.js';
 import { mezUpdate, formatElapsed } from './mez.js';
+import { setHook, clearHook, hookTarget, refOfHit, sameRef } from './hooks.js';
 
 const $ = (id) => document.getElementById(id);
 const opts = (map, cur) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -18,18 +19,23 @@ let editing = null;   // 編集シートの対象 { id|null, lat, lon }
 /* ==== tacActionsHtml ==== 地点カーソル（TAC）のボタン：オブジェクトなら 編集・削除・静的⇔動的、それ以外は MARK・オブジェクト追加 */
 export function tacActionsHtml(sel) {
   const o = sel.objId ? findObject(sel.objId) : null;
+  const cur = hookTarget();
+  const hooked = cur && sameRef(cur, refOfHit(sel));
+  const hook = `<div class="row wrap actions"><button type="button" class="btn ${hooked ? '' : 'primary'} hook-btn" data-act="${hooked ? 'unhook' : 'hook'}">${hooked ? 'HOOK 解除' : 'HOOK'}</button></div>`;
   if (o) {
     const to = o.kind === 'dynamic' ? '静的（SOL）にする' : '動的（DOL）にする';
-    return `<div class="row wrap actions"><button type="button" class="btn primary" data-act="objedit">編集</button>
+    return `${hook}<div class="row wrap actions"><button type="button" class="btn primary" data-act="objedit">編集</button>
       <button type="button" class="btn" data-act="objkind">${to}</button><button type="button" class="btn danger" data-act="objdel">削除</button></div>`;
   }
-  return `<div class="row wrap actions"><button type="button" class="btn primary" data-act="mark">MARK</button>
+  return `${hook}<div class="row wrap actions"><button type="button" class="btn primary" data-act="mark">MARK</button>
     <button type="button" class="btn primary" data-act="objnew">オブジェクト追加</button></div>`;
 }
 
 /* ==== tacAction ==== 地点カーソルの TAC 用ボタン。扱ったら true（編集シートを開いたときは 'keep'＝シートを閉じない） */
 export function tacAction(act, sel) {
   const o = sel.objId ? findObject(sel.objId) : null;
+  if (act === 'hook') { setHook(refOfHit(sel)); return true; }
+  if (act === 'unhook') { clearHook(); return true; }
   if (act === 'mark') { markObject(sel); return true; }
   if (act === 'objnew') { openObjectEditor(null, sel); return 'keep'; }
   if (!o) return false;

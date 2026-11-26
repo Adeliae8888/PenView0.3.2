@@ -38,17 +38,19 @@ function baseTime(route) {
 export function etaTable(nav, own, t = now()) {
   const { route, plan } = nav;
   const out = {};
-  if (!plan?.ok) return out;
+  if (!plan?.ok && !plan?.partial) return out;
   const base = baseTime(route);
   const airborne = !!route.flight?.takeoffAt && Number.isFinite(own?.lat);
+  const liveGs = own?.gs > AIRBORNE_GS_KT ? own.gs : NaN;
   let liveT = null;
   plan.legs.forEach((leg) => {
     if (airborne && leg.toIndex === route.activeIdx) {
-      const gs = own.gs > AIRBORNE_GS_KT ? own.gs : leg.gs;
+      const gs = Number.isFinite(liveGs) ? liveGs : leg.gs;
       liveT = t + (distanceNm(own, route.points[leg.toIndex]) / gs) * 3600000;
       out[leg.toIndex] = liveT;
     } else if (liveT !== null) {
-      liveT += leg.time * 3600000;
+      // 計画の時間が不明（性能なし）の区間は今の GS で概算
+      liveT += (Number.isFinite(leg.time) ? leg.time : leg.dist / liveGs) * 3600000;
       out[leg.toIndex] = liveT;
     } else if (base) out[leg.toIndex] = base + leg.cumTime * 3600000;
   });
@@ -136,7 +138,15 @@ export function liveNav(nav, own, t = now()) {
   const leg = legFor(plan, route.activeIdx);
   const gs = own?.gs > AIRBORNE_GS_KT ? own.gs : leg?.gs;
   out.ete = Number.isFinite(out.dist) && gs > 0 ? out.dist / gs : NaN;
-  out.eta = etaTable(nav, own, t)[route.activeIdx] ?? (Number.isFinite(out.ete) ? t + out.ete * 3600000 : NaN);
+  const etas = etaTable(nav, own, t);
+  out.eta = etas[route.activeIdx] ?? (Number.isFinite(out.ete) ? t + out.ete * 3600000 : NaN);
+  // DEST：目的地（最後の STPT）の ETA と ETE。アクティブが目的地なら出さない
+  const destIdx = route.points.length - 1;
+  if (!out.last) {
+    out.destEta = etas[destIdx] ?? NaN;
+    out.destEte = Number.isFinite(out.destEta) ? Math.max(0, (out.destEta - t) / 3600000) : NaN;
+    out.destName = route.points[destIdx]?.name || 'DEST';
+  }
   const tos = target?.tos ? parseClock(target.tos, out.eta || t) : null;
   out.tosDelta = tos && Number.isFinite(out.eta) ? (out.eta - tos) / 1000 : null;   // 正＝遅れ
   if (plan?.ok) {

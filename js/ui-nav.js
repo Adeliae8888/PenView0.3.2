@@ -45,7 +45,7 @@ const DIVERT_RANGE_NM = 30;          // 目的飛行場からこの範囲で DIV
 /* ==== fuelHtml ==== EST と見込み。DIVERT 後は、代替飛行場で予備燃料を残すために今、持っているべき燃料（DIV）。復行中（DIVERT 前）は目的地の LAND は出さない */
 function fuelHtml(nav, live) {
   const { plan, route: r } = nav;
-  if (!plan?.ok) return `<div class="dp-sub warn">燃料計算不可：${esc((plan?.missing || []).slice(0, 2).join(', ') || '2点以上必要')}</div>`;
+  if (!plan?.ok) return `<div class="dp-sub warn">FUEL ---　燃料計算不可：${esc((plan?.missing || []).slice(0, 2).join(', ') || '2点以上必要')}</div>`;
   const est = `<span><b>EST</b>${lb(live.est)}</span>`;
   const f = r.flight || {};
   if (f.diverted) {
@@ -68,6 +68,12 @@ function phaseButtons(r, own) {
   return html;
 }
 
+/* ==== destHtml ==== 目的地（最後の STPT）の ETA と ETE。分からなければ --:-- */
+function destHtml(live) {
+  if (!live.destName) return '';
+  return `<div class="dp-sub dp-dest"><b>DEST</b> ${esc(live.destName)} ${formatClock(live.destEta)}<small> ETE ${formatDuration(live.destEte)}</small></div>`;
+}
+
 /* ==== navBlockHtml ==== データパネル上段（ルートがアクティブなとき） */
 export function navBlockHtml() {
   const nav = navContext();
@@ -79,7 +85,7 @@ export function navBlockHtml() {
   const phase = phaseButtons(r, state.own);
   return `<div class="dp-stpt"><span class="dp-idx">${esc(label)}</span><span class="dp-name">${esc(live.target?.name || '')}</span>${r.flight.directOrigin ? '<span class="dp-dir">DIR</span>' : ''}${r.flight.missed && !r.flight.diverted ? '<span class="dp-dir">MISSED</span>' : ''}</div>
     <div class="dp-row"><span><b>BRG</b>${formatBearing(live.brg)}°</span><span><b>DIST</b>${Number.isFinite(live.dist) ? live.dist.toFixed(1) : '---'}</span><span><b>ETE</b>${formatDuration(live.ete)}</span></div>
-    ${xtkHtml(live)}<div class="dp-sub"><b>ETA</b> ${formatClock(live.eta)} ${fmtTos(live.tosDelta)}</div>${fuel}${gatesHtml(live.gates)}
+    ${xtkHtml(live)}<div class="dp-sub"><b>ETA</b> ${formatClock(live.eta)} ${fmtTos(live.tosDelta)}</div>${destHtml(live)}${fuel}${gatesHtml(live.gates)}
     <div class="dp-actions"><button type="button" class="btn" data-nav="prev" aria-label="前の STPT">▲</button><button type="button" class="btn" data-nav="next" aria-label="次の STPT">▼</button><button type="button" class="btn" data-nav="log">LOG</button><button type="button" class="btn" data-nav="fuel">FUEL</button>${phase}</div>`;
 }
 

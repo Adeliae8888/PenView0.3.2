@@ -462,3 +462,51 @@ input.icp-target { outline: 2px solid #4ade80; }
 .icp-head { font-size: 15px; }
 .icp-behead { font: 700 14px system-ui, sans-serif; color: #86efac; margin-bottom: 2px; } .icp-behead b { font-family: ui-monospace, Menlo, monospace; font-size: 18px; color: #4ade80; margin-left: 6px; }
 @media (orientation: portrait) { .icp { left: 0; right: 0; bottom: 0; width: 100%; min-width: 0; height: 50vh; border-radius: 14px 14px 0 0; } }
+
+/* ==== TAC 2版目：Hook・2点 Hook・下の帯 ==== */
+.mode-nav .tac-only { display: none; }
+#overlay .hook-line { fill: none; stroke-width: 2.2; stroke-dasharray: 9 6; }
+#overlay .hook1 .hook-line { stroke-width: 2.6; }
+#overlay .hook-end { fill: rgba(8, 12, 20, .4); stroke-width: 2; }
+#overlay .hook2.pending .hook-line { stroke-dasharray: 3 5; }
+#overlay .hook-lbl rect { fill: rgba(8, 12, 20, .85); stroke-width: 1; }
+#overlay .hook-lbl text { fill: #f8fafc; stroke: none; font: 600 12.5px ui-monospace, Menlo, Consolas, monospace; }
+.dp-hook { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; font-weight: 800; color: #facc15; }
+.dp-hook b { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; }
+.dp-hook .hk-name { font-size: 16px; }
+.dp-hook .hk-br { font-size: 22px; }
+.dp-hook small { color: var(--muted); font-weight: 600; }
+.dp-hook .hk-x { pointer-events: auto; margin-left: auto; min-width: 36px; }
+.hk-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.hook2-status { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 64px); padding: 6px 12px; border: 1px solid var(--tac); border-radius: var(--radius); background: var(--panel); color: var(--tac); font-weight: 700; pointer-events: none; }
+#hook2Btn.active { background: #083344; color: var(--tac); border-color: var(--tac); }
+
+.tac-strip { position: fixed; z-index: 11; left: 0; right: 0; bottom: 0; padding: 4px 6px calc(env(safe-area-inset-bottom) + 4px);
+  display: grid; grid-template-columns: repeat(var(--strip-n, 6), minmax(0, 1fr)); gap: 4px; background: rgba(8, 13, 21, .94); border-top: 1px solid var(--line); }
+.ts-slot { min-height: 52px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: #0b1520; color: var(--text); text-align: center;
+  display: flex; flex-direction: column; justify-content: center; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; cursor: pointer; }
+.ts-slot b { font-size: 10px; color: var(--muted); letter-spacing: 0.08em; }
+.ts-slot span { font: 800 19px ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ts-slot[data-key="hook"] span { color: #facc15; }
+.ts-slot[data-key="threat"] span { color: #f87171; }
+.ts-slot.warn { border-color: var(--danger); background: #3f0d0d; }
+.ts-slot.run span { color: var(--accent); }
+.strip-picker { position: fixed; z-index: 45; left: 50%; bottom: 76px; transform: translateX(-50%); width: min(560px, calc(100% - 20px)); max-height: 70vh; overflow-y: auto;
+  padding: 10px 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.strip-picker h3 { font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+.strip-picker .chip { cursor: pointer; }
+.strip-picker .chip small { color: var(--muted); }
+.strip-picker .chip.on { border-color: var(--tac); color: var(--tac); }
+.tac-strip-on .data-panel { display: none; }   /* TAC パネルは帯に統合（2026-11-27） */
+.tac-strip-on .scale { bottom: calc(env(safe-area-inset-bottom) + 90px); }
+.tac-strip-on .credit { bottom: calc(env(safe-area-inset-bottom) + 70px); }
+.tac-strip-on .cursor-readout { bottom: calc(env(safe-area-inset-bottom) + 112px); }
+@media (max-width: 640px) {
+  .tac-strip { grid-template-columns: repeat(var(--strip-half, 3), minmax(0, 1fr)); }
+  .ts-slot { min-height: 44px; }
+  .ts-slot span { font-size: 16px; }
+  .tac-strip-on .scale { bottom: calc(env(safe-area-inset-bottom) + 250px); }
+  .tac-strip-on .credit { bottom: calc(env(safe-area-inset-bottom) + 232px); }
+  .tac-strip-on .cursor-readout { bottom: calc(env(safe-area-inset-bottom) + 272px); }
+  .strip-picker { bottom: 112px; }
+}

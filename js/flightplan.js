@@ -85,8 +85,8 @@ function flownSequence(points) {
   return points.map((p, i) => ({ ...p, index: i })).filter((p) => !p.skipped);
 }
 
-/* ==== computeChain ==== 点の並びを順に計算し、燃料と時間を積み上げる */
-function computeChain(points, cfg, opts, startFuel, origins = {}) {
+/* ==== computeChain ==== 点の並びを順に計算し、燃料と時間を積み上げる（legFn＝partialLeg なら性能なしの概算） */
+function computeChain(points, cfg, opts, startFuel, origins = {}, legFn = computeLeg) {
   let fuel = startFuel;
   let time = 0;
   const legs = [];
@@ -95,7 +95,7 @@ function computeChain(points, cfg, opts, startFuel, origins = {}) {
     // DIRECT の直行線は、実行したときの自機の高度から（GPS 高度が無ければ前の点の高度）
     const o = origins[to.index];
     const from = o ? { ...o, alt: Number.isFinite(o.alt) ? o.alt : points[i - 1].alt } : points[i - 1];
-    const leg = computeLeg(from, to, cfg, { ...opts, direct: !!origins[to.index] });
+    const leg = legFn(from, to, cfg, { ...opts, direct: !!origins[to.index] });
     fuel -= leg.fuel;
     time += leg.time;
     legs.push({ ...leg, fromIndex: points[i - 1].index, toIndex: to.index, name: to.name, alt: to.alt, cumTime: time, fuelRem: fuel, direct: !!origins[to.index] });
@@ -113,10 +113,24 @@ export function missingPerf(cfg) {
   }).map(([p, k]) => `${p}.${k}`);
 }
 
-/* ==== computePlan ==== ルート全体：主経路（離陸→目的地）と代替経路（目的地→代替飛行場） */
+/* ==== partialLeg ==== 性能が欠けているときの区間：針路・距離・高度は出す。時間は STPT の速度（無ければ形態の巡航速度）で一定速と仮定、燃料は不明（NaN） */
+function partialLeg(from, to, cfg, { wind, dev = 0, direct = false } = {}) {
+  const dist = !direct && Number.isFinite(to.pathNm) ? to.pathNm : distanceNm(from, to);
+  const course = bearingTrue(from, to);
+  const top = Math.max(from.alt || 0, to.alt || 0, Number(to.legAlt) || 0);
+  const speed = Number.isFinite(to.speed?.value) ? to.speed : cfg?.cruise?.speed;
+  const tas = toTas(speed, top, dev);
+  const gs = Number.isFinite(tas) ? windTriangle(course, tas, to.wind || wind).gs : NaN;
+  const time = gs > 0 ? dist / gs : NaN;
+  return { dist, course, segs: [{ phase: 'cruise', dist, tas, gs, time, fuel: NaN, altStart: from.alt, altEnd: to.alt }], time, fuel: NaN, gs, toc: null, warn: [], cruiseAlt: top };
+}
+
+/* ==== computePlan ==== ルート全体：主経路（離陸→目的地）と代替経路（目的地→代替飛行場）
+ * 機体・形態や性能値が欠けていれば ok:false のまま partial:true で区間（針路・距離・分かる範囲の時間）を返す。燃料は計算しない */
 export function computePlan(route, cfg) {
   const missing = missingPerf(cfg);
-  if (missing.length || route.points.length < 2) return { ok: false, missing, legs: [], altLegs: [] };
+  if (route.points.length < 2) return { ok: false, missing, legs: [], altLegs: [] };
+  if (missing.length) return partialPlan(route, cfg, missing);
   const opts = { wind: route.wind, dev: route.isaDev || 0 };
   const startFuel = Number.isFinite(route.startFuel) ? route.startFuel : cfg.fuelCap;
   const takeoffFuel = startFuel - (cfg.taxiTakeoff || 0);
@@ -139,6 +153,21 @@ export function computePlan(route, cfg) {
     result.altTime = alt.time;
   }
   return result;
+}
+
+/* ==== partialPlan ==== 性能が欠けているときの計画：時間・ETA 用。燃料の値はすべて NaN（表示は ---） */
+function partialPlan(route, cfg, missing) {
+  const opts = { wind: route.wind, dev: route.isaDev || 0 };
+  const origins = route.flight?.directOrigin ? { [route.activeIdx]: route.flight.directOrigin } : {};
+  const main = computeChain(flownSequence(route.points), cfg, opts, NaN, origins, partialLeg);
+  const out = { ok: false, partial: true, missing, startFuel: NaN, takeoffFuel: NaN, legs: main.legs, time: main.time, toc: [],
+    destArrival: NaN, destLanding: NaN, reserve: NaN, altLegs: [], altToc: [] };
+  if (route.alternate?.length) {
+    const dest = route.points.at(-1);
+    const alt = computeChain([{ ...dest, index: -1 }, ...route.alternate.map((p, i) => ({ ...p, index: i }))], cfg, opts, NaN, {}, partialLeg);
+    Object.assign(out, { altLegs: alt.legs, altLanding: NaN, altTime: alt.time });
+  }
+  return out;
 }
 
 /* ==== estimateFuel ==== EST FUEL：最後の燃料チェック（無ければ離陸時の燃料）から、現在の区間の計画燃料流量で減らす */

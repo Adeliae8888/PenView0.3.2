@@ -1,7 +1,12 @@
-/* ==== sw.js ==== オフライン用 Service Worker。版は version.js。シェルとデータを全部キャッシュしてから有効化 */
+/* ==== sw.js ==== オフライン用 Service Worker。版は version.js。シェルとデータを全部キャッシュしてから有効化
+ * 2026-11-27：キャッシュの名前に置き場所（パス）を入れる（同じ github.io の PenView0.3.1/ と PenView0.3.2/ が消し合わない）。
+ * 保存したものを返したあと裏で取り直す（同じ版番号のまま上げ直しても、次に開いたときに新しくなる） */
 importScripts('./version.js');
 
-const CACHE_NAME = `penview-${self.APP_VERSION}`;
+const SCOPE_PATH = new URL(self.registration.scope).pathname;
+const CACHE_PREFIX = `penview-${SCOPE_PATH}@`;
+const CACHE_NAME = `${CACHE_PREFIX}${self.APP_VERSION}`;
+const LEGACY = /^penview-\d/;   // 0.3.2 までの名前（置き場所なし）
 const APP_SHELL = [
   './', './index.html', './version.js', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/state.js', './js/store.js', './js/geo.js', './js/coords.js', './js/projection.js',
@@ -26,22 +31,21 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('penview-') && k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME) || LEGACY.test(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-// キャッシュ優先（オフラインで必ず動く）。クエリ文字列は無視
+// キャッシュ優先（オフラインで必ず動く）＋裏で取り直し。この置き場所のキャッシュだけを見る。クエリ文字列は無視
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-      }
-      return response;
-    }).catch(() => (request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
-  );
+  const refresh = caches.open(CACHE_NAME).then((cache) => fetch(request, { cache: 'no-cache' }).then((response) => {
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  }));
+  event.respondWith(caches.open(CACHE_NAME).then((cache) => cache.match(request, { ignoreSearch: true })).then((cached) => {
+    if (cached) { event.waitUntil(refresh.catch(() => null)); return cached; }
+    return refresh.catch(() => (request.mode === 'navigate' ? caches.open(CACHE_NAME).then((c) => c.match('./index.html')) : Response.error()));
+  }));
 });

@@ -27,7 +27,11 @@ import { loadAnnotations } from './annotations.js';
 import { bindCharts, renderChartsList } from './ui-charts.js';
 import { bindDraw, drawSvg, drawHandlers } from './ui-draw.js';
 import { bindPrint, printSvg, printHandlers } from './ui-print.js';
-import { loadObjects, objects } from './objects.js';
+import { loadObjects, objects, findObject } from './objects.js';
+import { loadHooks, dropDeadHooks, refOfHit } from './hooks.js';
+import { hooksSvg } from './hook-render.js';
+import { bindHooks, hook2Handlers, hook2Pending, hookCtx, renderHookTab, bindHookTab, cancelHook2 } from './ui-hooks.js';
+import { bindStrip, renderStrip, renderStripSettings } from './ui-strip.js';
 import { objectsSvg, objNearPoints } from './obj-render.js';
 import { mezIds } from './mez.js';
 import { bindIcp } from './icp.js';
@@ -44,7 +48,7 @@ let openTab = 'route';
 const TABS = {
   route: [renderRouteTab, bindRouteTab], log: [renderLogTab, null], aircraft: [renderAircraftTab, bindAircraftTab],
   points: [renderPointsTab, bindPointsTab], proc: [renderProcTab, bindProcTab],
-  sol: [renderSolTab, bindObjTab], dol: [renderDolTab, bindObjTab],
+  sol: [renderSolTab, bindObjTab], dol: [renderDolTab, bindObjTab], hook: [renderHookTab, bindHookTab],
 };
 const WIDE_SCALE = 1.0;              // px/km 未満を「広域」とする
 const NAVGEO_REFRESH_MS = 60000;      // SUP/NOTAM の有効期間で区域を出し入れするため1分ごとに作り直す
@@ -71,7 +75,7 @@ function requestDraw() {
     // 広域ではルート線（TACAN 以外）を隠す
     $('map').classList.toggle('zoom-wide', view.scale < WIDE_SCALE);
     const hides = officialHides(state.settings);
-    drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, objSvg: objLayerSvg(), topSvg: drawSvg(view, state.settings.layers.draw) + printSvg(view) + rulerSvg(view, currentVariation().value, state.cursor) });
+    drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, objSvg: objLayerSvg() + hookLayerSvg(), topSvg: drawSvg(view, state.settings.layers.draw) + printSvg(view) + rulerSvg(view, currentVariation().value, state.cursor) });
     const bar = scaleBar(view);
     $('scaleBar').style.width = `${bar.px}px`;
     $('scaleLabel').textContent = `${bar.nm} nm`;
@@ -84,6 +88,12 @@ function requestDraw() {
 function objLayerSvg() {
   if (!state.settings.layers.objects) return '';
   return objectsSvg(view, objects(), { selected: state.selection?.objId || null, warn: mezIds() });
+}
+
+/* ==== hookLayerSvg ==== Hook・2点 Hook（TAC のときだけ） */
+function hookLayerSvg() {
+  if (state.settings.mode !== 'TAC') return '';
+  return hooksSvg(view, hookCtx(), currentVariation().value, { pendingFirst: hook2Pending(), cursor: state.cursor });
 }
 
 /* ==== objHits ==== 画面の (sx,sy) の近くの TAC オブジェクト（レイヤー OFF なら無し） */
@@ -184,12 +194,33 @@ function selectHit(hit, geo) {
 
 /* ==== snapAt ==== ルーラーの端点：画面の (sx,sy) から設定の範囲（rulerSnapPx）内で一番近い点に吸い付く。無ければその位置 */
 function snapAt(sx, sy) {
+  const hit = snapHit(sx, sy);
+  return hit ? { lat: hit.lat, lon: hit.lon, name: hit.name } : view.screenToGeo(sx, sy);
+}
+
+/* ==== snapHit ==== 吸い付く範囲で一番近いもの（点・オブジェクト・TAC では自機とブルズアイも）。無ければ null */
+function snapHit(sx, sy) {
   const radius = Number(state.settings.rulerSnapPx) || 0;
-  const geo = view.screenToGeo(sx, sy);
-  if (radius <= 0) return geo;
-  const near = [...nearPoints(view, state, sx, sy, navContext(), radius), ...navNearPoints(view, state, sx, sy, win, radius), ...objHits(sx, sy, radius)];
+  if (radius <= 0) return null;
+  const near = [...nearPoints(view, state, sx, sy, navContext(), radius), ...navNearPoints(view, state, sx, sy, win, radius), ...objHits(sx, sy, radius), ...tacRefHits(sx, sy, radius)];
   near.sort((a, b) => a.d - b.d);
-  return near[0] ? { lat: near[0].lat, lon: near[0].lon, name: near[0].name } : geo;
+  return near[0] || null;
+}
+
+/* ==== tacRefHits ==== TAC の吸い付き候補：自機とブルズアイ（参照つき＝動けば追従） */
+function tacRefHits(sx, sy, radius) {
+  if (state.settings.mode !== 'TAC') return [];
+  const own = state.own;
+  const bull = state.settings.bullseye;
+  const cand = [...(Number.isFinite(own.lat) ? [{ lat: own.lat, lon: own.lon, name: 'OWN', ref: { kind: 'own' } }] : []), { lat: bull.lat, lon: bull.lon, name: bull.name || 'BULL', ref: { kind: 'bull' } }];
+  return cand.map((c) => { const p = view.geoToScreen(c.lat, c.lon); return { ...c, d: Math.hypot(p.x - sx, p.y - sy) - 4 }; }).filter((c) => c.d < radius);
+}
+
+/* ==== snapRef ==== 2点 Hook の端点：吸い付いたもの（オブジェクト・自機・ブルズアイは参照、点は固定）か、その位置 */
+function snapRef(sx, sy) {
+  const hit = snapHit(sx, sy);
+  const geo = view.screenToGeo(sx, sy);
+  return refOfHit(hit || { lat: geo.lat, lon: geo.lon, name: 'PT' });
 }
 
 /* ==== rulerHandlers ==== 地図操作のうちルーラーが受け持つ分（端点を置く・つかむ・動かす） */
@@ -204,7 +235,7 @@ function rulerHandlers() {
 
 /* ==== toolHandlers ==== 地図の道具（印刷の枠・書き込み・ルーラー）：タップは順に聞き、つかんだ道具にドラッグを渡す（0.3.0） */
 function toolHandlers() {
-  const tools = [printHandlers(), drawHandlers(), rulerHandlers()];
+  const tools = [printHandlers(), drawHandlers(), hook2Handlers(), rulerHandlers()];
   let active = null;
   return {
     onAnyTap: (sx, sy) => tools.some((t) => t.onAnyTap?.(sx, sy)),
@@ -255,14 +286,15 @@ function wireEvents() {
     // 2本指の回転：向きは手動に（◎ の中央固定は保つ）
     onUserRotate: () => { gestureActive = true; if (state.settings.orient !== 'free') updateSettings({ orient: 'free' }); },
     onGestureEnd: () => { if (gestureActive) { gestureActive = false; applyOrientation(); } },
-    onPoint: (sx, sy) => { state.cursor = view.screenToGeo(sx, sy); renderCursor(); if (rulerOn()) requestDraw(); },
+    onPoint: (sx, sy) => { state.cursor = view.screenToGeo(sx, sy); renderCursor(); if (rulerOn() || hook2Pending()) requestDraw(); },
     zoomAnchor: followAnchor,
     ...toolHandlers(),
   });
   $('rulerBtn').addEventListener('click', () => { $('rulerBtn').classList.toggle('active', toggleRuler()); requestDraw(); });
-  on('own', (own) => { onOwnUpdate(own); applyOrientation(); renderDataPanel(); refreshMez(); requestDraw(); });
+  on('own', (own) => { onOwnUpdate(own); applyOrientation(); renderDataPanel(); refreshMez(); renderStrip(); requestDraw(); });
   // SOL・DOL の一覧で直したときは一覧を作り直さない（方位から距離へ移る間に入力が消えないように）
-  on('objects', () => { refreshMez(); if (!objTabEditing()) renderTab(); requestDraw(); });
+  on('objects', () => { dropDeadHooks(findObject); refreshMez(); renderStrip(); if (!objTabEditing()) renderTab(); requestDraw(); });
+  on('hooks', () => { renderDataPanel(); renderStrip(); if (openTab === 'hook') renderTab(); requestDraw(); });
   on('route', () => { bumpProcContext(); syncProcRoutes(); renderDataPanel(); renderNavOverlays(); renderTab(); refreshNavGeo(); requestDraw(); });
   on('navdata', () => { refreshCatalog(); refreshNavGeo(true); if (syncProcRoutes()) emit('route'); requestDraw(); });
   on('proc', () => { bumpProcContext(); if (syncProcRoutes()) emit('route'); requestDraw(); });   // 手順の作図を直したら、それを使う手順（TRANSITION 等）・ルートの点も直す
@@ -271,7 +303,7 @@ function wireEvents() {
   $('compass').addEventListener('click', () => updateSettings({ follow: false, orient: 'north' }));
   setInterval(() => { refreshNavGeo(); requestDraw(); }, NAVGEO_REFRESH_MS);
   on('alert', renderNavOverlays);
-  setInterval(() => { renderNavOverlays(); renderDataPanel(); refreshMez(); }, 1000);
+  setInterval(() => { renderNavOverlays(); renderDataPanel(); refreshMez(); renderStrip(); }, 1000);
   on('tick', () => { renderDataPanel(); requestDraw(); });
   on('demo', renderDemoBar);
   on('charts', () => { const g = $('geo').querySelector('.charts-layer'); if (g) g.innerHTML = chartsLayerSvg(proj); renderChartsList(); requestDraw(); });
@@ -280,6 +312,9 @@ function wireEvents() {
   on('selection', () => { renderInfo(lastHits); requestDraw(); });
   on('settings', () => {
     setInputFormat(state.settings.coordFormat);
+    if (state.settings.mode !== 'TAC') cancelHook2();
+    renderStrip();
+    if ($('settingsSheet').classList.contains('open')) renderStripSettings();
     renderTopBar();
     renderDataPanel();
     refreshNavGeo();
@@ -289,6 +324,13 @@ function wireEvents() {
     requestDraw();
   });
   window.addEventListener('resize', () => { measureInsets(); view.resize(); });
+}
+
+/* ==== bindTacUi ==== TAC の画面の結線（オブジェクト・Hook・下の帯） */
+function bindTacUi() {
+  bindObjects();
+  bindHooks({ snapRef, requestDraw });
+  bindStrip();
 }
 
 async function boot() {
@@ -315,7 +357,7 @@ async function boot() {
   }
   setPointSources({ airports: state.data.airports, navaids: state.data.navaids, routePoints: () => activeRoute()?.points || [] });
   buildGeoLayer($('geo'), proj, state.data);
-  await Promise.all([loadCharts(), loadAnnotations(), loadObjects()]);
+  await Promise.all([loadCharts(), loadAnnotations(), loadObjects(), loadHooks()]);
   refreshCatalog();
   refreshNavGeo(true);
   syncProcRoutes();
@@ -332,7 +374,7 @@ async function boot() {
   bindCharts({ goTo: (p) => { state.settings.follow = false; view.centerOn(p.lat, p.lon); renderTopBar(); } });
   bindDraw({ view, snapAt, requestDraw });
   bindPrint({ view, requestDraw, source: printSource, version: self.APP_VERSION || '' });
-  bindObjects();
+  bindTacUi();
   bindIcp();
   bindUserPointEditor();
   setInputFormat(s.coordFormat);
@@ -344,6 +386,7 @@ async function boot() {
   resumeGps();   // 前回 GPS を受信していたら再開（手動位置より後＝GPS が優先）
   renderTopBar();
   renderDataPanel();
+  renderStrip();
   applyOrientation();
   requestDraw();
   initAndroid();

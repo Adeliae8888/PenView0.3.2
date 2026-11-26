@@ -214,12 +214,14 @@ function togglePointUnit(p, r) {
   saveRoutes();
 }
 
+const whole = (v) => (Number.isFinite(v) ? Math.round(v) : '---');
+
 /* ==== renderLogTab ==== フライトログ表（計画・ETA・燃料・実績との差） */
 export function renderLogTab(el) {
   const nav = navContext();
   const { route: r, plan } = nav;
   if (!r) { el.innerHTML = '<p class="muted">アクティブなルートがありません</p>'; return; }
-  if (!plan?.ok) { el.innerHTML = `<p class="warn">計算できません：${esc((plan?.missing || ['2点以上必要']).join(', '))}</p><p class="muted">機体タブで性能を登録し、ルートで機体/形態を選んでください。</p>`; return; }
+  if (!plan?.ok && !plan?.partial) { el.innerHTML = `<p class="warn">計算できません：${esc((plan?.missing || ['2点以上必要']).join(', '))}</p><p class="muted">機体タブで性能を登録し、ルートで機体/形態を選んでください。</p>`; return; }
   const etas = etaTable(nav, state.own);
   const checks = r.flight.checks || [];
   const row = (l, alt = false) => {
@@ -231,17 +233,18 @@ export function renderLogTab(el) {
     const cls = alt ? 'alt' : l.toIndex < r.activeIdx ? 'flown' : l.toIndex === r.activeIdx ? 'active' : '';
     const mark = alt ? '' : r.points[l.toIndex]?.mark;
     return `<tr class="${cls}"><td>${esc(l.name)}${mark ? ` <small>${esc(mark)}</small>` : ''}${l.direct ? ' <small>DIR</small>' : ''}</td><td>${formatBearing(toMagnetic(l.course, v))}</td><td>${l.dist.toFixed(1)}</td>
-      <td>${Math.round(l.cruiseAlt ?? l.alt)}</td><td>${Math.round(cruise.tas)} <small>${phases}</small></td><td>${Math.round(l.gs)}</td><td>${formatDuration(l.time)}</td>
+      <td>${whole(l.cruiseAlt ?? l.alt)}</td><td>${whole(cruise.tas)} <small>${plan.partial ? '' : phases}</small></td><td>${whole(l.gs)}</td><td>${formatDuration(l.time)}</td>
       <td>${alt ? '' : formatClock(etas[l.toIndex], false)}</td><td>${lb(l.fuel)}</td><td>${lb(l.fuelRem)}</td>
       <td>${act ? lb(act.fuel) : ''}</td><td class="${act && act.fuel < l.fuelRem ? 'neg' : ''}">${act ? `${act.fuel >= l.fuelRem ? '+' : ''}${lb(act.fuel - l.fuelRem)}` : ''}</td></tr>`;
   };
   const head = '<tr><th>STPT</th><th>MC°</th><th>NM</th><th>ALT</th><th>TAS</th><th>GS</th><th>ETE</th><th>ETA</th><th>使用</th><th>残</th><th>実績</th><th>差</th></tr>';
   el.innerHTML = `<div class="log-wrap"><table class="log">${head}${plan.legs.map((l) => row(l)).join('')}
-      ${plan.altLegs.length ? `<tr class="sep"><td colspan="12">代替経路（復行 ${lb(nav.cfg.missedApproach)} lb 後）</td></tr>${plan.altLegs.map((l) => row(l, true)).join('')}` : ''}</table></div>
+      ${plan.altLegs.length ? `<tr class="sep"><td colspan="12">代替経路（復行 ${lb(nav.cfg?.missedApproach)} lb 後）</td></tr>${plan.altLegs.map((l) => row(l, true)).join('')}` : ''}</table></div>
     <table class="kv totals"><tr><th>搭載 / 離陸</th><td>${lb(plan.startFuel)} / ${lb(plan.takeoffFuel)} lb</td></tr>
       <tr><th>目的地 到着 / 接地</th><td>${lb(plan.destArrival)} / <b>${lb(plan.destLanding)}</b> lb（${formatDuration(plan.time)}）</td></tr>
       ${plan.altLegs.length ? `<tr><th>代替 接地</th><td><b class="${plan.altLanding < plan.reserve ? 'neg' : ''}">${lb(plan.altLanding)}</b> lb（予備 ${lb(plan.reserve)}）</td></tr>` : ''}
       <tr><th>JOKER / BINGO</th><td>${lb(r.joker)} / ${lb(r.bingo)} lb</td></tr>
       <tr><th>離陸</th><td>${r.flight.takeoffAt ? `実績 ${formatClock(r.flight.takeoffAt)}` : `計画 ${esc(r.plannedTakeoff || '未設定')}`}</td></tr></table>
-    <p class="muted">飛行段階 C=上昇 R=巡航 D=降下。上昇は区間の始め、降下は区間の終わりと仮定。速度 ${formatSpeed(nav.cfg.cruise.speed)}（巡航）。</p>`;
+    ${plan.partial ? `<p class="warn">不明：${esc(plan.missing.join(', '))}。燃料は計算せず、時間は STPT の速度（無ければ巡航速度）の一定速で概算。飛行中は今の GS で ETA を出します。</p>`
+    : `<p class="muted">飛行段階 C=上昇 R=巡航 D=降下。上昇は区間の始め、降下は区間の終わりと仮定。速度 ${formatSpeed(nav.cfg.cruise.speed)}（巡航）。</p>`}`;
 }
