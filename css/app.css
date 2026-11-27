@@ -510,3 +510,11 @@ input.icp-target { outline: 2px solid #4ade80; }
   .tac-strip-on .cursor-readout { bottom: calc(env(safe-area-inset-bottom) + 272px); }
   .strip-picker { bottom: 112px; }
 }
+
+/* ==== TOS の要求 GS（2026-11-27）：速く＝赤、遅く＝黄 ==== */
+.ts-slot.two span { font-size: 14px; line-height: 1.2; }
+.ts-slot.lv-fast span, .req-gs.fast { color: var(--danger); }
+.ts-slot.lv-slow span, .req-gs.slow { color: var(--warn); }
+.req-gs { font-weight: 800; margin-left: 8px; }
+.log td.req-gs { margin-left: 0; }
+input.num6 { width: 7.5em; }

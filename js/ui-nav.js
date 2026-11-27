@@ -71,7 +71,13 @@ function phaseButtons(r, own) {
 /* ==== destHtml ==== 目的地（最後の STPT）の ETA と ETE。分からなければ --:-- */
 function destHtml(live) {
   if (!live.destName) return '';
-  return `<div class="dp-sub dp-dest"><b>DEST</b> ${esc(live.destName)} ${formatClock(live.destEta)}<small> ETE ${formatDuration(live.destEte)}</small></div>`;
+  return `<div class="dp-sub dp-dest"><b>DEST</b> ${esc(live.destName)} ${formatClock(live.destEta)}<small> ETE ${formatDuration(live.destEte)}</small>${reqGsHtml(live.tosDest)}</div>`;
+}
+
+/* ==== reqGsHtml ==== TOS に合わせる要求 GS（速く＝赤・遅く＝黄）。TOS が無ければ空 */
+function reqGsHtml(x) {
+  if (!x) return '';
+  return `<span class="req-gs ${esc(x.level)}">GS ${Number.isFinite(x.req) ? Math.round(x.req) : '---'}</span>`;
 }
 
 /* ==== navBlockHtml ==== データパネル上段（ルートがアクティブなとき） */
@@ -85,7 +91,7 @@ export function navBlockHtml() {
   const phase = phaseButtons(r, state.own);
   return `<div class="dp-stpt"><span class="dp-idx">${esc(label)}</span><span class="dp-name">${esc(live.target?.name || '')}</span>${r.flight.directOrigin ? '<span class="dp-dir">DIR</span>' : ''}${r.flight.missed && !r.flight.diverted ? '<span class="dp-dir">MISSED</span>' : ''}</div>
     <div class="dp-row"><span><b>BRG</b>${formatBearing(live.brg)}°</span><span><b>DIST</b>${Number.isFinite(live.dist) ? live.dist.toFixed(1) : '---'}</span><span><b>ETE</b>${formatDuration(live.ete)}</span></div>
-    ${xtkHtml(live)}<div class="dp-sub"><b>ETA</b> ${formatClock(live.eta)} ${fmtTos(live.tosDelta)}</div>${destHtml(live)}${fuel}${gatesHtml(live.gates)}
+    ${xtkHtml(live)}<div class="dp-sub"><b>ETA</b> ${formatClock(live.eta)} ${fmtTos(live.tosDelta)}${reqGsHtml(live.tosNext)}</div>${destHtml(live)}${fuel}${gatesHtml(live.gates)}
     <div class="dp-actions"><button type="button" class="btn" data-nav="prev" aria-label="前の STPT">▲</button><button type="button" class="btn" data-nav="next" aria-label="次の STPT">▼</button><button type="button" class="btn" data-nav="log">LOG</button><button type="button" class="btn" data-nav="fuel">FUEL</button>${phase}</div>`;
 }
 

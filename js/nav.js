@@ -7,6 +7,7 @@ import { computePlan, estimateFuel, projectLanding, remainingFromPosition } from
 import { distanceNm, bearingTrue, toMagnetic, crossTrackNm, gsiVariation } from './geo.js';
 import { toTas, windTriangle } from './aero.js';
 import { now, parseClock } from './clock.js';
+import { tosInfo } from './tos.js';
 
 const AIRBORNE_GS_KT = 50;          // これを超えたら離陸とみなす
 export const XTK_WARN_NM = 2;       // 横ずれ：黄
@@ -149,6 +150,7 @@ export function liveNav(nav, own, t = now()) {
   }
   const tos = target?.tos ? parseClock(target.tos, out.eta || t) : null;
   out.tosDelta = tos && Number.isFinite(out.eta) ? (out.eta - tos) / 1000 : null;   // 正＝遅れ
+  Object.assign(out, tosInfo(nav, own, t));   // NEXT・DEST の TOS と要求 GS
   if (plan?.ok) {
     out.est = estimateFuel(plan, route, t);
     out.proj = projectLanding(plan, route, own, out.est, cfg);

@@ -9,6 +9,8 @@ import { now } from './clock.js';
 import { objects, findObject, addObject, updateObject, removeObject, markObject, beToGeo, OBJ_KINDS, OBJ_TYPES, OBJ_SIDES, OBJ_STATUS, RING_COLORS, MAX_RINGS } from './objects.js';
 import { mezUpdate, formatElapsed } from './mez.js';
 import { setHook, clearHook, hookTarget, refOfHit, sameRef } from './hooks.js';
+import { activeRoute, saveRoutes } from './route.js';
+import { parseClock } from './clock.js';
 
 const $ = (id) => document.getElementById(id);
 const opts = (map, cur) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -21,7 +23,7 @@ export function tacActionsHtml(sel) {
   const o = sel.objId ? findObject(sel.objId) : null;
   const cur = hookTarget();
   const hooked = cur && sameRef(cur, refOfHit(sel));
-  const hook = `<div class="row wrap actions"><button type="button" class="btn ${hooked ? '' : 'primary'} hook-btn" data-act="${hooked ? 'unhook' : 'hook'}">${hooked ? 'HOOK 解除' : 'HOOK'}</button></div>`;
+  const hook = `<div class="row wrap actions"><button type="button" class="btn ${hooked ? '' : 'primary'} hook-btn" data-act="${hooked ? 'unhook' : 'hook'}">${hooked ? 'HOOK 解除' : 'HOOK'}</button></div>${tosRowHtml(sel)}`;
   if (o) {
     const to = o.kind === 'dynamic' ? '静的（SOL）にする' : '動的（DOL）にする';
     return `${hook}<div class="row wrap actions"><button type="button" class="btn primary" data-act="objedit">編集</button>
@@ -31,11 +33,37 @@ export function tacActionsHtml(sel) {
     <button type="button" class="btn primary" data-act="objnew">オブジェクト追加</button></div>`;
 }
 
+/* ==== stptOf ==== 選んだ点がアクティブなルートの STPT ならその点 */
+function stptOf(sel) {
+  return sel.pointId ? activeRoute()?.points.find((p) => p.id === sel.pointId) || null : null;
+}
+
+/* ==== tosRowHtml ==== TAC の地点カーソル：STPT なら TOS の欄（HHMMSS、空で消す） */
+function tosRowHtml(sel) {
+  const p = stptOf(sel);
+  if (!p) return '';
+  return `<div class="row wrap"><label>TOS <input id="tosInput" type="number" class="num6" inputmode="numeric" placeholder="HHMMSS" value="${esc(String(p.tos || '').replace(/:/g, ''))}" data-kp-enter="#tosSetBtn" /></label>
+    <button type="button" id="tosSetBtn" class="btn primary" data-act="tosset">TOS 設定</button><span class="muted small">空で消す</span></div>`;
+}
+
+/* ==== setPointTos ==== TOS を STPT に入れる（読めなければ入れずに false） */
+function setPointTos(sel) {
+  const p = stptOf(sel);
+  const v = String($('tosInput')?.value || '').trim();
+  if (!p) return false;
+  if (v && parseClock(v) === null) { const s = $('infoStatus'); if (s) s.textContent = 'TOS は HHMMSS（例 083000）'; return false; }
+  p.tos = v || null;
+  saveRoutes();
+  emit('route');
+  return true;
+}
+
 /* ==== tacAction ==== 地点カーソルの TAC 用ボタン。扱ったら true（編集シートを開いたときは 'keep'＝シートを閉じない） */
 export function tacAction(act, sel) {
   const o = sel.objId ? findObject(sel.objId) : null;
   if (act === 'hook') { setHook(refOfHit(sel)); return true; }
   if (act === 'unhook') { clearHook(); return true; }
+  if (act === 'tosset') return setPointTos(sel) ? true : 'keep';
   if (act === 'mark') { markObject(sel); return true; }
   if (act === 'objnew') { openObjectEditor(null, sel); return 'keep'; }
   if (!o) return false;

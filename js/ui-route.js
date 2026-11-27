@@ -11,7 +11,8 @@ import { PHASES } from './flightplan.js';
 import { convertSpeed, nextSpeedUnit, formatSpeed } from './aero.js';
 import { gsiVariation, toMagnetic, formatBearing } from './geo.js';
 import { esc } from './map-render.js';
-import { formatClock, formatDuration } from './clock.js';
+import { formatClock, formatDuration, parseClock, now } from './clock.js';
+import { logReqGs, gsLevel } from './tos.js';
 
 const PHASE_LABELS = { auto: '自動', climb: '上昇', cruise: '巡航', descent: '降下' };
 const UNIT_LABEL = { TAS: 'KTAS', MACH: 'MACH', IAS: 'KIAS' };
@@ -216,6 +217,15 @@ function togglePointUnit(p, r) {
 
 const whole = (v) => (Number.isFinite(v) ? Math.round(v) : '---');
 
+/* ==== tosCells ==== ログの TOS と要求 GS（飛行中は今の位置と GS で色、離陸前は計画離陸時刻と出発点から） */
+function tosCells(r, plan, idx) {
+  const base = r.flight?.takeoffAt || parseClock(r.plannedTakeoff) || null;
+  const x = logReqGs(r, plan, state.own, idx, now(), base);
+  if (!x.tos) return '<td></td><td></td>';
+  const lv = r.flight?.takeoffAt ? gsLevel(x.req, state.own?.gs) : '';
+  return `<td>${formatClock(x.tos)}</td><td class="req-gs ${lv}">${whole(x.req)}</td>`;
+}
+
 /* ==== renderLogTab ==== フライトログ表（計画・ETA・燃料・実績との差） */
 export function renderLogTab(el) {
   const nav = navContext();
@@ -234,12 +244,12 @@ export function renderLogTab(el) {
     const mark = alt ? '' : r.points[l.toIndex]?.mark;
     return `<tr class="${cls}"><td>${esc(l.name)}${mark ? ` <small>${esc(mark)}</small>` : ''}${l.direct ? ' <small>DIR</small>' : ''}</td><td>${formatBearing(toMagnetic(l.course, v))}</td><td>${l.dist.toFixed(1)}</td>
       <td>${whole(l.cruiseAlt ?? l.alt)}</td><td>${whole(cruise.tas)} <small>${plan.partial ? '' : phases}</small></td><td>${whole(l.gs)}</td><td>${formatDuration(l.time)}</td>
-      <td>${alt ? '' : formatClock(etas[l.toIndex], false)}</td><td>${lb(l.fuel)}</td><td>${lb(l.fuelRem)}</td>
+      <td>${alt ? '' : formatClock(etas[l.toIndex], false)}</td>${alt ? '<td></td><td></td>' : tosCells(r, plan, l.toIndex)}<td>${lb(l.fuel)}</td><td>${lb(l.fuelRem)}</td>
       <td>${act ? lb(act.fuel) : ''}</td><td class="${act && act.fuel < l.fuelRem ? 'neg' : ''}">${act ? `${act.fuel >= l.fuelRem ? '+' : ''}${lb(act.fuel - l.fuelRem)}` : ''}</td></tr>`;
   };
-  const head = '<tr><th>STPT</th><th>MC°</th><th>NM</th><th>ALT</th><th>TAS</th><th>GS</th><th>ETE</th><th>ETA</th><th>使用</th><th>残</th><th>実績</th><th>差</th></tr>';
+  const head = '<tr><th>STPT</th><th>MC°</th><th>NM</th><th>ALT</th><th>TAS</th><th>GS</th><th>ETE</th><th>ETA</th><th>TOS</th><th>要求GS</th><th>使用</th><th>残</th><th>実績</th><th>差</th></tr>';
   el.innerHTML = `<div class="log-wrap"><table class="log">${head}${plan.legs.map((l) => row(l)).join('')}
-      ${plan.altLegs.length ? `<tr class="sep"><td colspan="12">代替経路（復行 ${lb(nav.cfg?.missedApproach)} lb 後）</td></tr>${plan.altLegs.map((l) => row(l, true)).join('')}` : ''}</table></div>
+      ${plan.altLegs.length ? `<tr class="sep"><td colspan="14">代替経路（復行 ${lb(nav.cfg?.missedApproach)} lb 後）</td></tr>${plan.altLegs.map((l) => row(l, true)).join('')}` : ''}</table></div>
     <table class="kv totals"><tr><th>搭載 / 離陸</th><td>${lb(plan.startFuel)} / ${lb(plan.takeoffFuel)} lb</td></tr>
       <tr><th>目的地 到着 / 接地</th><td>${lb(plan.destArrival)} / <b>${lb(plan.destLanding)}</b> lb（${formatDuration(plan.time)}）</td></tr>
       ${plan.altLegs.length ? `<tr><th>代替 接地</th><td><b class="${plan.altLanding < plan.reserve ? 'neg' : ''}">${lb(plan.altLanding)}</b> lb（予備 ${lb(plan.reserve)}）</td></tr>` : ''}

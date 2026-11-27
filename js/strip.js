@@ -17,6 +17,7 @@ export const STRIP_ITEMS = {
   next: ['NEXT', 'NEXT の名前', '航法'], nextBr: ['NEXT BR', 'NEXT への磁方位/距離', '航法'], nextEte: ['NEXT ETE', 'NEXT までの ETE', '航法'],
   nextEta: ['NEXT ETA', 'NEXT の ETA', '航法'], destEta: ['DEST ETA', '目的地の ETA', '航法'], destEte: ['DEST ETE', '目的地までの ETE', '航法'],
   xtk: ['XTK', '横ずれ nm', '航法'], tos: ['TOS', 'TOS の早遅（秒）', '航法'],
+  nextTos: ['NEXT TOS', 'NEXT の TOS に合わせる GS と TOS', '航法'], destTos: ['DEST TOS', '目的地の TOS に合わせる GS と TOS', '航法'],
   est: ['EST', '推定燃料 lb', '燃料'], bingoMargin: ['>BINGO', 'BINGO までの余裕（EST − BINGO）', '燃料'],
  hook: ['HOOK', 'Hook の対象と BR', 'TAC'], hookBe: ['HOOK B/E', 'Hook の対象の B/E', 'TAC'], threat: ['THREAT', '一番近い脅威と BR', 'TAC'], mez: ['MEZ', 'MEZ の状態と経過', 'TAC'],
   sel: ['SEL', '選んだ点への BR', 'TAC'], elapsed: ['T/O+', '離陸からの経過', '時間'], stopwatch: ['SW', 'ストップウォッチ（タップで開始/停止/0）', '時間'],
@@ -72,9 +73,24 @@ function navValue(key, e) {
   if (key === 'destEte') return formatDuration(l.destName ? l.destEte : l.ete);
   if (key === 'xtk') return Number.isFinite(l.xtk) ? `${Math.abs(l.xtk).toFixed(1)}${l.xtk > 0 ? 'R' : 'L'}` : '---';
   if (key === 'tos') return Number.isFinite(l.tosDelta) ? `${l.tosDelta > 0 ? '+' : '−'}${formatElapsed(Math.abs(l.tosDelta))}` : '---';
+  if (key === 'nextTos' || key === 'destTos') return tosText(key === 'nextTos' ? l.tosNext : l.tosDest);
   if (key === 'est') return lb(l.est);
   if (key === 'bingoMargin') return Number.isFinite(l.est) && Number.isFinite(e.bingo) ? lb(l.est - e.bingo) : '---';
   return '---';
+}
+
+/* ==== tosText ==== 「GS 420」改行「TOS 12:34:56」（ユーザー指定の形）。TOS が無ければ --- */
+function tosText(x) {
+  if (!x) return 'GS ---\nTOS --:--:--';
+  const gs = Number.isFinite(x.req) ? Math.round(x.req) : '---';
+  return `GS ${gs}\nTOS ${Number.isFinite(x.tos) ? formatClock(x.tos).replace(/[ZL]$/, '') : '--:--:--'}`;
+}
+
+/* ==== stripLevel ==== 欄の色：NEXT TOS・DEST TOS は要求 GS が今より速い＝fast（赤）、遅い＝slow（黄） */
+export function stripLevel(key, e) {
+  if (key === 'nextTos') return e.live?.tosNext?.level || '';
+  if (key === 'destTos') return e.live?.tosDest?.level || '';
+  return '';
 }
 
 /* ==== tacValue ==== TAC の項目 */

@@ -166,6 +166,11 @@
 - **TAC の下の帯（2026-11-27 ユーザー依頼・ForeFlight の下の帯のようなもの）**：TAC で画面下に横いっぱい、欄は 4〜8（既定 6：OWN B/E・TRK・GS・ALT・HOOK・THREAT）。スマホ縦は2段。**左下の TAC パネルは帯に統合**（帯を出している間はパネルを隠す。設定で帯を OFF にするとパネルに戻る）
   - 欄を長押し（PC はクリック・右クリック）で項目の一覧。設定「TAC：下の帯」で表示 ON/OFF・欄の数・各欄の項目
   - 項目：自機（GS・ALT・TRK・OWN B/E・BULL・POS・TIME）、航法（NEXT・NEXT BR・NEXT ETE/ETA・DEST ETA/ETE・XTK・TOS）、燃料（EST・BINGO までの余裕）、TAC（HOOK・HOOK B/E・THREAT＝一番近い敵の SAM か赤い円を持つもの〔DOWN・DESTROYED を除く〕・MEZ・SEL＝選んだ点への BR）、時間（T/O+＝離陸からの経過・SW＝ストップウォッチ。タップで 開始 → 停止 → 0）
+- **TOS の要求 GS（2026-11-27 ユーザー決定）**：STPT の TOS に合わせる GS＝残りの距離 ÷ TOS までの残り時間（一定の GS と仮定）。NEXT＝今の位置 → アクティブな STPT、DEST＝今の位置 → 目的地（最後の STPT）の TOS、ルート沿い。TOS が無い・過ぎたときは GS ---
+  - 下の帯の項目「NEXT TOS」「DEST TOS」：2段で「GS xxx」改行「TOS hh:mm:ss」。要求 GS が今の GS より速い＝赤、遅い＝黄（差 5kt 以内は色なし）
+  - NAV の左下のパネルにも出す（ETA の行と DEST の行の右に GS）
+  - ログに「TOS」「要求GS」の列。飛行中は今の位置から（色つき）、離陸前は計画離陸時刻と出発点から
+  - TOS の設定：ROUTE の点の詳細のほか、TAC で STPT を長押し → 地点カーソルの TOS 欄（HHMMSS、空で消す）
 - **JOKER の TAC 限定化は先送り**（現状の動作のまま）
 - **臨時空域（SUP・NOTAM）**：TAC では線を半透明・ラベルは残す。設定は「線の濃さ（0〜100%、既定 40%）」と「ラベル ON/OFF」
 

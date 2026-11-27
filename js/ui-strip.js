@@ -8,7 +8,7 @@ import { objects, findObject } from './objects.js';
 import { mezRows } from './mez.js';
 import { hookReading } from './hooks.js';
 import { hookCtx } from './ui-hooks.js';
-import { STRIP_ITEMS, STRIP_MIN, STRIP_MAX, normalizeStrip, stripValue, nearestThreat } from './strip.js';
+import { STRIP_ITEMS, STRIP_MIN, STRIP_MAX, normalizeStrip, stripValue, stripLevel, nearestThreat } from './strip.js';
 
 const $ = (id) => document.getElementById(id);
 const LONG_PRESS_MS = 550;
@@ -54,7 +54,9 @@ export function renderStrip() {
   el.innerHTML = slots.map((k, i) => {
     const run = k === 'stopwatch' && sw.startedAt ? ' run' : '';
     const warn = k === 'mez' && env.mez.length ? ' warn' : '';
-    return `<button type="button" class="ts-slot${run}${warn}" data-slot="${i}" data-key="${k}"><b>${esc(STRIP_ITEMS[k][0])}</b><span>${esc(stripValue(k, env))}</span></button>`;
+    const lv = stripLevel(k, env);
+    const val = esc(stripValue(k, env)).replace(/\n/g, '<br>');   // NEXT TOS・DEST TOS は2段
+    return `<button type="button" class="ts-slot${run}${warn}${lv ? ` lv-${lv}` : ''}${val.includes('<br>') ? ' two' : ''}" data-slot="${i}" data-key="${k}"><b>${esc(STRIP_ITEMS[k][0])}</b><span>${val}</span></button>`;
   }).join('');
 }
 

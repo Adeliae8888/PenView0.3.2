@@ -1,3 +1,12 @@
+# HANDOFF 0.3.4（2026-11-27 パブリッシュ）＝ TOS の要求 GS
+- js/tos.js（新規）：requiredGs・gsLevel（fast＝赤／slow＝黄、差 TOS_GS_TOL_KT 以内は色なし）・distAlong（今の位置からルート沿い、区間の距離は計画の区間があればそれ）・distFromDep・tosInfo（liveNav の tosNext・tosDest）・logReqGs
+- strip.js：項目 nextTos・destTos（tosText＝"GS xxx\nTOS hh:mm:ss"）、stripLevel。ui-strip.js：改行は <br>、欄に lv-fast／lv-slow
+- ui-nav.js reqGsHtml（ETA の行・DEST の行）。ui-route.js tosCells（ログの TOS・要求GS の列）。ui-objects.js tosRowHtml・setPointTos（TAC の地点カーソルで STPT に TOS）
+- 検証：単体 55/55（新規1）、e2e-tos（新規 10 項目）、e2e・e2e-nav・e2e-route-proc・e2e-tac・e2e-tac2・e2e-input・e2e-gesture・e2e-ruler・e2e-proc・e2e-log-partial エラー 0
+- 配布の zip はアプリだけ（100 ファイル未満）
+
+---
+
 # HANDOFF 0.3.3（2026-11-27 パブリッシュ）＝ 0.3.2 ＋ sw.js の直し
 - 配布の zip はアプリだけ（tests/・tools/ を除く、100 ファイル未満。GitHub のブラウザ上げの上限）。開発用の全ソースは project files の tac/work/PenView-0.3.3/
 
