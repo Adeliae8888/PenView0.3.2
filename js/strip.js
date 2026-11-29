@@ -1,5 +1,6 @@
 /* ==== strip.js ==== TAC 2版目：画面下の帯（ユーザーが選んだ項目を並べる。ForeFlight の下の帯のようなもの。2026-11-27 ユーザー依頼）
  * 項目の定義と値の計算だけ（画面は ui-strip.js）。値はすべて文字。分からないときは --- */
+import { tosLevel } from './tos.js';
 import { formatBearing, toMagnetic, distanceNm } from './geo.js';
 import { formatBe, formatLatLon } from './coords.js';
 import { formatClock, formatDuration } from './clock.js';
@@ -16,7 +17,7 @@ export const STRIP_ITEMS = {
   ownBe: ['OWN B/E', '自機の B/E', '自機'], bull: ['BULL', 'ブルズアイの名前と座標', '自機'], pos: ['POS', '自機の座標', '自機'], clock: ['TIME', '時刻', '自機'],
   next: ['NEXT', 'NEXT の名前', '航法'], nextBr: ['NEXT BR', 'NEXT への磁方位/距離', '航法'], nextEte: ['NEXT ETE', 'NEXT までの ETE', '航法'],
   nextEta: ['NEXT ETA', 'NEXT の ETA', '航法'], destEta: ['DEST ETA', '目的地の ETA', '航法'], destEte: ['DEST ETE', '目的地までの ETE', '航法'],
-  xtk: ['XTK', '横ずれ nm', '航法'], tos: ['TOS', 'TOS の早遅（秒）', '航法'],
+  xtk: ['XTK', '横ずれ nm', '航法'], tos: ['TOS ERR', 'NEXT の TOS とのずれ（早い −／遅い +）', '航法'],
   nextTos: ['NEXT TOS', 'NEXT の TOS に合わせる GS と TOS', '航法'], destTos: ['DEST TOS', '目的地の TOS に合わせる GS と TOS', '航法'],
   est: ['EST', '推定燃料 lb', '燃料'], bingoMargin: ['>BINGO', 'BINGO までの余裕（EST − BINGO）', '燃料'],
  hook: ['HOOK', 'Hook の対象と BR', 'TAC'], hookBe: ['HOOK B/E', 'Hook の対象の B/E', 'TAC'], threat: ['THREAT', '一番近い脅威と BR', 'TAC'], mez: ['MEZ', 'MEZ の状態と経過', 'TAC'],
@@ -86,8 +87,9 @@ function tosText(x) {
   return `GS ${gs}\nTOS ${Number.isFinite(x.tos) ? formatClock(x.tos).replace(/[ZL]$/, '') : '--:--:--'}`;
 }
 
-/* ==== stripLevel ==== 欄の色：NEXT TOS・DEST TOS は要求 GS が今より速い＝fast（赤）、遅い＝slow（黄） */
+/* ==== stripLevel ==== 欄の色：TOS とのずれ ±10 秒以内＝on（緑）、30 秒以上早い＝early（黄）、遅い＝late（赤）、ほかは白 */
 export function stripLevel(key, e) {
+  if (key === 'tos') return tosLevel(e.live?.tosDelta);
   if (key === 'nextTos') return e.live?.tosNext?.level || '';
   if (key === 'destTos') return e.live?.tosDest?.level || '';
   return '';

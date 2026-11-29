@@ -77,6 +77,8 @@ const own = (page) => page.evaluate(async () => { const { state } = await import
   await page.locator('#gotoInput').tap();
   await page.waitForTimeout(200);
   check('座標の欄：テンキーが出る・OS のキーボードは出さない', await page.locator('.icp:not(.hidden)').count() === 1 && (await page.locator('#gotoInput').getAttribute('inputmode')) === 'none');
+  check('テンキーの間は欄を読み取り専用（Android で OS のキーボードを出さない。2026-11-29）', await page.locator('#gotoInput').evaluate((i) => i.readOnly));
+  check('テンキーに ⌫（RCL）', (await page.locator('.icp [data-icp="RCL"]').innerText()).includes('⌫'));
   await keys(['2', '3', '6', '1', '2', '2', '3', '4']);
   const ded = await page.locator('.icp-ded').innerText();
   check('LAT：2＝N、表示は記号つき', /N36°12\.234′/.test(ded), ded.replace(/\n/g, ' '));
@@ -116,7 +118,7 @@ const own = (page) => page.evaluate(async () => { const { state } = await import
   await page.locator('#bullInput').tap();
   await keys(['abc']);
   await page.waitForTimeout(200);
-  check('ABC：テンキーを閉じて OS のキーボード（inputmode text）', await page.locator('.icp:not(.hidden)').count() === 0 && (await page.locator('#bullInput').getAttribute('inputmode')) === 'text');
+  check('ABC：テンキーを閉じて OS のキーボード（inputmode text・読み取り専用を外す）', await page.locator('.icp:not(.hidden)').count() === 0 && (await page.locator('#bullInput').getAttribute('inputmode')) === 'text' && !(await page.locator('#bullInput').evaluate((i) => i.readOnly)));
   // 設定で OFF
   await page.evaluate(async () => (await import('/js/state.js')).updateSettings({ icpKeypad: false }));
   await page.locator('#body').count();

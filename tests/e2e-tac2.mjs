@@ -132,6 +132,16 @@ lbl = await ev(() => [...document.querySelectorAll('#overlay .hook2 .hook-lbl te
 check('2点 Hook：オブジェクトを動かすと追従', /^SA6 → BULL \d{3}\/30$/.test(lbl[0] || ''), JSON.stringify(lbl));
 await page.screenshot({ path: `${outDir}/t2_2_hook2.png` });
 
+/* ---- 読みの重なりを避ける（2026-11-29）：同じ2点の逆向き・ルーラーを重ねても読みが重ならない ---- */
+const hcount = await ev(async () => { const h = await import('/js/hooks.js'); const p = h.hooks2()[0]; h.addHook2(p.b, p.a); h.addHook2(p.a, p.b); (await import('/js/state.js')).emit('hooks'); return h.hooks2().length; });
+await page.waitForTimeout(400);
+const boxes = await ev(() => [...document.querySelectorAll('#overlay .hook-lbl rect, #overlay .ruler-lbl rect')].map((r) => { const b = r.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
+const crossing = boxes.some((p, i) => boxes.some((q, j) => j > i && p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]));
+check('Hook・2点 Hook の読みは互いに重ならない', boxes.length >= hcount + 1 && !crossing, JSON.stringify(boxes.map((b) => b.map(Math.round))));
+await page.screenshot({ path: `${outDir}/t2_8_labels.png` });
+await ev(async () => { const h = await import('/js/hooks.js'); h.hooks2().slice(1).forEach((p) => h.removeHook2(p.id)); (await import('/js/state.js')).emit('hooks'); });
+await page.waitForTimeout(300);
+
 /* ---- DESTROYED で ---・削除で消える ---- */
 await ev(async () => { const { objects, updateObject } = await import('/js/objects.js'); updateObject(objects()[0].id, { status: 'DESTROYED' }); });
 await page.waitForTimeout(400);
@@ -195,9 +205,46 @@ check('設定：欄 8 を TIME に', /TIME \d\d:\d\d:\d\d/.test(await text('#tac
 await page.click('[data-close="settingsSheet"]');
 await page.screenshot({ path: `${outDir}/t2_4_strip8.png` });
 
+/* ---- DOL LIST 用の DOL・SOL（2026-11-29） ---- */
+await setOwn(36.35, 140.6);
+await ev(async () => { (await import('/js/objects.js')).addObject({ kind: 'dynamic', type: 'aircraft', side: 'hostile', name: 'BANDIT', lat: 44, lon: 150 }); (await import('/js/objects.js')).addObject({ kind: 'static', type: 'sam', side: 'hostile', name: 'FARSOL', lat: 30, lon: 128 }); });
+await page.waitForTimeout(400);
+
+/* ---- DOL LIST を常に出す（2026-11-29）：B/E を表示・その場で直す ---- */
+const dl = await ev(async () => {
+  const n = (await import('/js/objects.js')).objects('dynamic').length;
+  const el = document.getElementById('dolList');
+  const rows = [...el.querySelectorAll('.dol-row')].map((r) => ({ name: r.querySelector('b').textContent, brg: r.querySelector('[data-dbe="brg"]').value, dist: r.querySelector('[data-dbe="dist"]').value }));
+  return { n, rows, head: el.querySelector('.dol-head').innerText, shown: !el.classList.contains('hidden') && el.getBoundingClientRect().height > 0 };
+});
+check('TAC：左上に DOL LIST（動的オブジェクトの数だけ行）', dl.shown && dl.rows.length === dl.n && dl.n > 0 && dl.head.startsWith('DOL LIST'), JSON.stringify(dl));
+const bandit = dl.rows.find((r) => r.name === 'BANDIT');
+check('DOL LIST の値は B/E（ブルズから 046/606 付近）', bandit && /^0(4[4-8])$/.test(bandit.brg) && Math.abs(Number(bandit.dist) - 606) <= 3, JSON.stringify(bandit));
+const bRow = '#dolList .dol-row:has(b:text-is("BANDIT"))';
+await page.fill(`${bRow} [data-dbe="brg"]`, '090');
+await page.fill(`${bRow} [data-dbe="dist"]`, '20');
+await page.press(`${bRow} [data-dbe="dist"]`, 'Enter');
+await page.locator('#dolList .dol-head').focus();
+await page.waitForTimeout(300);
+const moved = await ev(async () => { const { state, currentVariation } = await import('/js/state.js'); const o = (await import('/js/objects.js')).objects('dynamic').find((x) => x.name === 'BANDIT'); const g = await import('/js/geo.js'); const b = state.settings.bullseye; return { brg: Math.round(g.toMagnetic(g.bearingTrue(b, o), currentVariation().value)), dist: Math.round(g.distanceNm(b, o)) }; });
+check('DOL LIST で B/E を直す → その位置へ動く', moved.brg === 90 && moved.dist === 20, JSON.stringify(moved));
+await page.click(`${bRow} .dol-pick`);
+await page.waitForTimeout(300);
+const pickName = await ev(async () => { const { state } = await import('/js/state.js'); return state.selection?.objId ? state.selection.name : null; });
+check('名前をタップ → その DOL を選ぶ', pickName === 'BANDIT', String(pickName));
+await page.click('#infoSheet button:has-text("閉じる")', { timeout: 1500 }).catch(() => {});
+await page.screenshot({ path: `${outDir}/t2_7_dollist.png` });
+await page.click('#dolList .dol-head');
+await page.waitForTimeout(200);
+check('見出しのタップでたたむ', await page.locator('#dolList .dol-row').count() === 0);
+await page.click('#dolList .dol-head');
+await page.waitForTimeout(200);
+check('もう一度でひらく', await page.locator('#dolList .dol-row').count() === dl.n);
+
 /* ---- NAV では帯・2P・Hook の線を出さない ---- */
 await page.click('[data-mode="NAV"]');
 await page.waitForTimeout(300);
+check('NAV では DOL の一覧を出さない', !(await page.locator('#dolList').isVisible()));
 check('NAV：帯・2P・OBJ なし', await page.locator('#tacStrip.hidden').count() === 1 && !(await page.locator('#hook2Btn').isVisible()) && !(await page.locator('#tacSheetBtn').isVisible()));
 
 /* ---- スマホ縦：帯は2段 ---- */

@@ -1147,10 +1147,58 @@ test('TOS：要求 GS（NEXT・DEST・離陸前のログ）と色', () => {
   near(distFromDep(route, null, 2), 100, 0.05);
   const info = tosInfo({ route, plan: null }, own, t);
   near(info.tosNext.req, 60, 0.2, '30nm を 30 分＝60kt');
-  assert.equal(info.tosNext.level, 'slow');
+  assert.equal(info.tosNext.level, 'early', '30nm を 400kt＝4.5 分で着く、TOS は 30 分後＝早い');
+  near(info.tosNext.delta, 270 - 1800, 2);
   near(info.tosDest.req, 70, 0.2, '70nm を 60 分');
   assert.equal(info.tosDest.name, 'B');
   const before = { ...route, flight: {}, activeIdx: 1 };
   near(logReqGs(before, null, own, 1, t, t).req, 120, 0.3, '離陸前：出発点から 60nm を 30 分');
   assert.equal(logReqGs(before, null, own, 0, t, t).tos, null, 'TOS の無い点');
+});
+
+import { tosLevel, tosError } from '../js/tos.js';
+test('TOS とのずれの色（±10 秒＝緑、30 秒未満＝白、30 秒以上 早＝黄・遅＝赤）', () => {
+  assert.equal(tosLevel(0), 'on'); assert.equal(tosLevel(10), 'on'); assert.equal(tosLevel(-10), 'on');
+  assert.equal(tosLevel(10.5), ''); assert.equal(tosLevel(-29.9), '');
+  assert.equal(tosLevel(30), 'late'); assert.equal(tosLevel(-30), 'early');
+  assert.equal(tosLevel(NaN), '');
+  near(tosError(40, 400, 6 * 60000, 0), 0, 0.01, '40nm を 400kt＝6 分');
+  assert.ok(Number.isNaN(tosError(40, 0, 60000, 0)), 'GS 0');
+});
+
+
+import { beginLabels, placeLabel, reserveEnds } from '../js/label-place.js';
+test('線の読みは重ならない所に置く', () => {
+  beginLabels();
+  const a = { x: 0, y: 200 }; const b = { x: 400, y: 200 };
+  const boxes = [1, 2, 3, 4].map(() => { const c = placeLabel(a, b, 120, 20); return { x0: c.x - 60, y0: c.y - 10, x1: c.x + 60, y1: c.y + 10 }; });
+  const hit = (p, q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+  for (let i = 0; i < boxes.length; i += 1) for (let j = i + 1; j < boxes.length; j += 1) assert.ok(!hit(boxes[i], boxes[j]), `${i} と ${j}`);
+  assert.deepEqual([boxes[0].x0 + 60, boxes[0].y0 + 10], [200, 184], '1つ目は中点の上側');
+  beginLabels();
+  reserveEnds({ x: 200, y: 184 });
+  const c = placeLabel(a, b, 120, 20);
+  assert.ok(!(c.x === 200 && c.y === 184), '端点を避ける');
+});
+
+import { shiftClock, parseDTos, formatDTos, applyDTos, setPointTos as setTosD } from '../js/dtos.js';
+test('D-TOS：全部の TOS をオリジナル基準でずらす', () => {
+  assert.equal(shiftClock('123000', 90), '123130');
+  assert.equal(shiftClock('2359', 120), '000100', '日をまたぐ');
+  assert.equal(shiftClock('000010', -20), '235950');
+  assert.equal(parseDTos('+130'), 90); assert.equal(parseDTos('-45'), -45); assert.equal(parseDTos('1:30'), 90);
+  assert.equal(parseDTos('-0:10'), -10); assert.equal(parseDTos('0'), 0); assert.equal(parseDTos('99'), null, '秒 99 は不可');
+  assert.equal(parseDTos('abc'), null);
+  assert.equal(formatDTos(90), '+1:30'); assert.equal(formatDTos(-10), '−0:10'); assert.equal(formatDTos(0), '±0:00');
+  const r = { points: [{ tos: '120000' }, { tos: null }, { tos: '123000' }], alternate: [] };
+  applyDTos(r, 60);
+  assert.deepEqual(r.points.map((p) => p.tos), ['120100', null, '123100']);
+  applyDTos(r, -30);
+  assert.deepEqual(r.points.map((p) => p.tos), ['115930', null, '122930'], '積み重ならない');
+  setTosD(r, r.points[1], '121000');
+  assert.equal(r.points[1].tosOrig, '121030', '手で入れた点のオリジナル＝入れた値 − D-TOS');
+  applyDTos(r, 0);
+  assert.deepEqual(r.points.map((p) => p.tos), ['120000', '121030', '123000'], '0 で元に戻る');
+  assert.ok(r.points.every((p) => !('tosOrig' in p)));
+  assert.equal(r.dTos, 0);
 });

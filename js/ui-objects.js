@@ -11,6 +11,7 @@ import { mezUpdate, formatElapsed } from './mez.js';
 import { setHook, clearHook, hookTarget, refOfHit, sameRef } from './hooks.js';
 import { activeRoute, saveRoutes } from './route.js';
 import { parseClock } from './clock.js';
+import { setPointTos as setTos } from './dtos.js';
 
 const $ = (id) => document.getElementById(id);
 const opts = (map, cur) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -52,7 +53,7 @@ function setPointTos(sel) {
   const v = String($('tosInput')?.value || '').trim();
   if (!p) return false;
   if (v && parseClock(v) === null) { const s = $('infoStatus'); if (s) s.textContent = 'TOS は HHMMSS（例 083000）'; return false; }
-  p.tos = v || null;
+  setTos(activeRoute(), p, v);   // D-TOS 中はオリジナルも合わせる
   saveRoutes();
   emit('route');
   return true;

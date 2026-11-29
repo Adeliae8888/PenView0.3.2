@@ -1,5 +1,42 @@
+# HANDOFF 0.3.6（2026-11-29 パブリッシュ）＝ DOL LIST・TOS ERR と色・D-TOS・読みの重なり回避・テンキーの ⌫ と読み取り専用・ボタン名（設定／管理）・GPS 表示のタップ・版の表示
+- （画面の外の DOL を縁に寄せる表示は一度入れたが、ユーザーの意図は一覧だったので取り消し）
+- **テンキーにバックスペース**：RCL のキーを「⌫」（小さく RCL）に。動きは今までどおり1文字消す
+- **テンキーのときスマホのキーボードを出さない**：inputmode="none" だけでは Android で出ることがあるので、テンキーの間は欄を読み取り専用（icp.js lock／unlock。ABC・閉じるで戻す）
+- 検証：単体 56/56（新規 edgePoint）、e2e-input に3項目、e2e-tac2 に2項目、ほか e2e エラー 0。FUNCTIONS 762 → 767
+
+---
+
 # HANDOFF 0.3.5（2026-11-29 パブリッシュ）＝ 下の帯の見切れの直し ＋ TAC の OBJ ボタン ＋ README を短く（ユーザー指定「PenView 0.3.5 nav app」のみ）
 - 配布：GitHub の Adeliae8888/PenView0.3.2（GitHub Pages）に上書きしていく（ユーザー決定 2026-11-29）
+## GPS 表示のタップで開始／停止・版の表示（2026-11-29 ユーザー依頼）
+- ui.js tapGpsPill：#gpsPill のタップで startGps／stopGps。始められない（insecure・denied）ときだけ管理を開いて理由を見せる（以前はタップで管理を開くだけ）
+- 設定（#dataSheet）と管理（#settingsSheet）の一番上に .ver-line（data-app-ver、main.js の boot で APP_NAME APP_VERSION を入れる）
+- テスト：tests/e2e-gps-pill.mjs（新）
+
+## 上部のボタン名（2026-11-29 ユーザー依頼）
+- #routeBtn の表示「ROUTE」→「設定」、#settingsBtn「設定」→「管理」、#settingsSheet の見出しも「管理」。id はそのまま
+
+## D-TOS（2026-11-29 ユーザー GO）
+- js/dtos.js（新）：applyDTos(route, sec)＝全部の TOS（本経路・代替）を tosOrig＋sec に（積み重ならない、0 で tosOrig を消して元へ）。setPointTos＝D-TOS 中に1点を手で直したら tosOrig＝入れた値−D-TOS。parseDTos（±MMSS・M:SS、±3 時間まで）、formatDTos、shiftClock（日をまたげば回る）
+- ui-route.js：ルート設定に dtosRow（今のずれ・−1:00 −0:10 +0:10 +1:00・±MMSS 入力と SET・0）。route.dTos に残す。TAC の地点カーソルの TOS 設定も setPointTos を通す
+- テスト：unit、e2e-tos の最後
+
+## 線の読みの重なりを避ける（2026-11-29 ユーザー依頼：HOOK などの方位距離が重なって読めない）
+- js/label-place.js（新）：描くたびに beginLabels()（main.js の draw）。placeLabel が線に沿った候補（中点 → 前後、上 → 下、16px → 38px）から、置いた読み・端点と重ならない最初の所を選ぶ
+- Hook（一番よい所を先に）→ 2点 Hook → ルーラーの順。端点は先に reserveEnds
+- テスト：unit、e2e-tac2（同じ2点の線を3本重ねても読みが重ならない）
+
+## TAC の DOL LIST（2026-11-29 ユーザー依頼「DOL は画面内に常に表示」＝一覧を常に出す、の意味）
+- js/ui-dol.js（新）：TAC のとき左上に #dolList「DOL LIST」。行＝側の色・名前・状態（ACT/SLP/DWN/DES）・ブルズからの B/E を欄で（その場で直すと位置が動く）
+- 見出しのタップでたたむ（設定 tacDolListOpen）。名前のタップでその DOL を選ぶ。欄の入力中は作り直さない
+- 自機からの方位距離は出さない（THREAT で足りる、ユーザー判断）。最初に入れた「画面の外の DOL を縁に寄せる」は取り消し（ユーザー「戻して」）
+
+## TOS ERR と TOS の色（2026-11-29 ユーザー依頼）
+- 帯の「TOS」項目はずれの表示なので「TOS ERR」に改名（キー tos はそのまま、設定の互換のため）
+- tos.js：tosError（今の GS のままの到着と TOS のずれ秒、正＝遅れ）、tosLevel（±TOS_ON_SEC=10 以内 on＝緑、TOS_OFF_SEC=30 未満 白、30 以上 early＝黄／late＝赤）。tosTarget が delta と level を返す
+- 帯の NEXT TOS・DEST TOS・TOS ERR、NAV パネルの GS に色（CSS lv-on/early/late、req-gs on/early/late）。ログは従来の gsLevel のまま
+- テスト：unit に tosLevel・tosError、e2e-tos に緑と TOS ERR 表記（黄・赤の期待は新しい色の決まりに合わせた）
+
 ## TAC の OBJ ボタン（2026-11-29 ユーザー依頼：SOL・DOL・HOOK へ ROUTE を通らずに）
 - 右の列（TAC だけ）に OBJ：データシートを SOL・DOL・HOOK のタブだけで開く（#dataSheet.tac-tabs）。前に見た TAC のタブで開く（既定 DOL）。ROUTE は今までどおり全部のタブ（TAC のタブを見ていたらルートのタブで開く）
 - e2e-tac2 に3項目。FUNCTIONS 762 → 762（openSheet に引数を足しただけ）

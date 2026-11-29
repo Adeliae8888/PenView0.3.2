@@ -27,17 +27,18 @@
       <button type="button" data-mode="NAV" role="tab">NAV</button>
       <button type="button" data-mode="TAC" role="tab">TAC</button>
     </div>
-    <button type="button" id="gpsPill" class="pill" title="GPS">GPS OFF</button>
+    <button type="button" id="gpsPill" class="pill" title="タップで GPS の受信開始／停止">GPS OFF</button>
     <span id="clockPill" class="pill clock" title="時刻（TIME HACK 補正後）">--:--:--Z</span>
     <div class="spacer"></div>
-    <button type="button" id="routeBtn" class="btn">ROUTE</button>
+    <button type="button" id="routeBtn" class="btn" aria-label="設定（ルート・ログ・機体など）">設定</button>
     <button type="button" id="coordBtn" class="btn" title="座標形式">DDM</button>
-    <button type="button" id="settingsBtn" class="btn" aria-label="設定">設定</button>
+    <button type="button" id="settingsBtn" class="btn" aria-label="管理">管理</button>
   </header>
 
   <section id="dataPanel" class="data-panel" aria-live="polite"></section>
   <div id="tacStrip" class="tac-strip hidden" aria-label="TAC の下の帯（長押しで項目を選ぶ）"></div>
   <div id="stripPicker" class="strip-picker hidden" role="dialog" aria-label="帯の項目"></div>
+  <div id="dolList" class="dol-list hidden" aria-label="DOL の一覧（TAC）"></div>
   <div id="hook2Status" class="hook2-status hidden" role="status"></div>
 
   <nav class="map-ctrl">
@@ -104,6 +105,7 @@
   <aside id="infoSheet" class="sheet info" aria-label="地点情報"></aside>
 
   <aside id="dataSheet" class="sheet wide" aria-label="ルート・ログ・機体">
+    <div class="ver-line" data-app-ver></div>
     <div class="sheet-head"><div class="tabs" role="tablist">
       <button type="button" data-tab="route">ルート</button><button type="button" data-tab="log">ログ</button>
       <button type="button" data-tab="aircraft">機体</button><button type="button" data-tab="points">ポイント</button><button type="button" data-tab="proc">手順</button>
@@ -114,8 +116,9 @@
     <div id="tab-sol" class="tab-body"></div><div id="tab-dol" class="tab-body"></div><div id="tab-hook" class="tab-body"></div>
   </aside>
 
-  <aside id="settingsSheet" class="sheet settings" aria-label="設定">
-    <div class="sheet-head"><h2>設定</h2><button type="button" class="btn" data-close="settingsSheet">閉じる</button></div>
+  <aside id="settingsSheet" class="sheet settings" aria-label="管理">
+    <div class="ver-line" data-app-ver></div>
+    <div class="sheet-head"><h2>管理</h2><button type="button" class="btn" data-close="settingsSheet">閉じる</button></div>
 
     <section class="group">
       <h3>自機位置</h3>

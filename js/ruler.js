@@ -2,6 +2,7 @@
  * ボタンで ON → 2回タップ（PC はクリック）で端点を置く → 端点はドラッグで動かせる → もう一度ボタンで消す
  * 端点は近くの点（NAVAID・WPT・STPT 等）に吸い付く（吸い付く範囲は設定 rulerSnapPx、吸い付けは呼び出し側が行う） */
 import { distanceNm, bearingTrue, toMagnetic, formatBearing, norm360 } from './geo.js';
+import { placeLabel } from './label-place.js';
 
 const GRAB_PX = 30;   // 端点をつかめる距離（画面 px）
 const PREVIEW_MIN_PX = 12;   // 1点目を置いた直後（カーソルがほぼ同じ位置）は仮の線を出さない
@@ -66,16 +67,9 @@ export function rulerSvg(view, variation, cursor) {
   return `<g class="ruler">${line}${end(pa, 'a')}${r.b ? end(pb, 'b') : ''}${rulerLabel(pa, pb, formatRuler(rulerMeasure(r.a, b, variation)))}</g>`;
 }
 
-/* ==== rulerLabel ==== 線の中点の脇に読み（線に重ならないよう法線方向へずらす） */
+/* ==== rulerLabel ==== 線の脇に読み（まず中点の上側。Hook などの読みと重なるなら別の所） */
 function rulerLabel(pa, pb, text) {
-  const mx = (pa.x + pb.x) / 2;
-  const my = (pa.y + pb.y) / 2;
-  const len = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
-  let nx = -(pb.y - pa.y) / len;
-  let ny = (pb.x - pa.x) / len;
-  if (ny > 0) { nx = -nx; ny = -ny; }   // 上側へ
-  const x = mx + nx * 18;
-  const y = my + ny * 18;
   const w = text.length * 7.6 + 12;
+  const { x, y } = placeLabel(pa, pb, w, 22);   // Hook の読みと重ならない所（label-place.js）
   return `<g class="ruler-lbl" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="${(-w / 2).toFixed(1)}" y="-11" width="${w.toFixed(1)}" height="22" rx="4"/><text text-anchor="middle" y="5">${text}</text></g>`;
 }

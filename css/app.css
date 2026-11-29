@@ -512,6 +512,10 @@ input.icp-target { outline: 2px solid #4ade80; }
 .ts-slot.two span { font-size: 14px; line-height: 1.2; }
 .ts-slot.lv-fast span, .req-gs.fast { color: var(--danger); }
 .ts-slot.lv-slow span, .req-gs.slow { color: var(--warn); }
+/* TOS とのずれ（2026-11-29）：±10 秒＝緑、30 秒以上早い＝黄、遅い＝赤 */
+.ts-slot.lv-on span, .req-gs.on { color: var(--accent); }
+.ts-slot.lv-early span, .req-gs.early { color: var(--warn); }
+.ts-slot.lv-late span, .req-gs.late { color: var(--danger); }
 .req-gs { font-weight: 800; margin-left: 8px; }
 .log td.req-gs { margin-left: 0; }
 input.num6 { width: 7.5em; }
@@ -519,3 +523,31 @@ input.num6 { width: 7.5em; }
 /* TAC の OBJ ボタンから開いたときは SOL・DOL・HOOK のタブだけ（2026-11-29） */
 #dataSheet.tac-tabs [data-tab]:not([data-tab="sol"]):not([data-tab="dol"]):not([data-tab="hook"]) { display: none; }
 #tacSheetBtn.active { background: #083344; color: var(--tac); border-color: var(--tac); }
+
+/* ==== TAC の DOL LIST（2026-11-29）：左上に常に。B/E をその場で直す。見出しでたたむ ==== */
+.dol-list { position: fixed; z-index: 12; left: 10px; top: calc(env(safe-area-inset-top) + 68px); width: 250px; max-width: calc(100vw - 90px);
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-family: ui-monospace, monospace; font-size: 13px; overflow: hidden; }
+.dol-head { display: block; width: 100%; padding: 6px 10px; border: 0; background: transparent; color: var(--tac); font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
+.dol-head small { margin-left: 6px; color: var(--muted); font-weight: 600; }
+.dol-rows { max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); }
+.dol-row { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 0; border-bottom: 1px solid var(--line); }
+.dol-row:last-child { border-bottom: 0; }
+.dol-pick { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 10px minmax(0, 1fr) 2.6em; gap: 6px; align-items: center; min-height: 36px; padding: 2px 4px 2px 10px;
+  border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dol-pick i { width: 10px; height: 10px; border-radius: 2px; }
+.dol-pick b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dol-be { flex: none; display: flex; align-items: center; gap: 1px; color: var(--muted); }
+.dol-be input { width: 3.4em; padding: 4px 3px; font: inherit; font-weight: 700; text-align: center; -moz-appearance: textfield; }
+.dol-be input::-webkit-inner-spin-button, .dol-be input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.dol-row.st-active .dol-st { color: var(--danger); font-weight: 800; }
+.dol-row.st-down, .dol-row.st-destroyed { opacity: .5; }
+.dol-empty { padding: 6px 10px; color: var(--muted); }
+.mode-nav .dol-list { display: none; }
+
+/* ==== D-TOS（2026-11-29）：ルート設定で全部の TOS を一括でずらす ==== */
+.dtos-row { align-items: center; gap: 6px; }
+.dtos-val { min-width: 4.2em; font-family: ui-monospace, monospace; font-weight: 800; font-size: 16px; }
+.dtos-val.on { color: var(--warn); }
+
+/* 設定・管理の一番上に版（2026-11-29） */
+.ver-line { margin: -4px 0 4px; font-size: 11px; color: var(--muted); letter-spacing: .04em; }

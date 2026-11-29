@@ -87,6 +87,14 @@ export function renderTopBar() {
   renderCursor();
 }
 
+/* ==== tapGpsPill ==== 上部の GPS 表示のタップで受信の開始／停止（2026-11-29）。始められない（http・拒否）ときは管理を開いて理由を見せる */
+const GPS_FAIL = ['insecure', 'denied'];
+function tapGpsPill() {
+  if (isGpsOn()) stopGps(); else startGps();
+  renderSettings();
+  if (GPS_FAIL.includes(state.gpsStatus)) $('settingsSheet').classList.add('open');
+}
+
 /* ==== renderCursor ==== カーソル（マウス位置／最後のシングルタッチ）の座標：上の行に B/E（ブルズアイからの磁方位/距離）、下の行に選択中の座標系
  * 座標系が B/E のときは1行。NAV・TAC 共通 */
 export function renderCursor() {
@@ -199,7 +207,7 @@ export function bindUi(actions) {
     updateSettings({ coordFormat: COORD_FORMATS[(i + 1) % COORD_FORMATS.length] });
   });
   $('settingsBtn').addEventListener('click', () => { renderSettings(); $('dataSheet').classList.remove('open'); $('settingsSheet').classList.add('open'); });
-  $('gpsPill').addEventListener('click', () => { renderSettings(); $('settingsSheet').classList.add('open'); });
+  $('gpsPill').addEventListener('click', tapGpsPill);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => $(b.dataset.close).classList.remove('open')));
   $('zoomIn').addEventListener('click', () => actions.zoom(1.6));
   $('zoomOut').addEventListener('click', () => actions.zoom(1 / 1.6));

@@ -1,4 +1,5 @@
 /* ==== main.js ==== 起動と全体の配線：設定読込 → データ読込 → 地図構築 → UI 結線 → Service Worker 登録 */
+import { renderDolList, bindDolList } from './ui-dol.js';
 import { state, on, emit, loadSettings, currentVariation, updateSettings, SETTINGS_KEY } from './state.js';
 import { setStoreErrorHandler, requestPersistence, saveLater } from './store.js';
 import { createProjection } from './projection.js';
@@ -30,6 +31,7 @@ import { bindPrint, printSvg, printHandlers } from './ui-print.js';
 import { loadObjects, objects, findObject } from './objects.js';
 import { loadHooks, dropDeadHooks, refOfHit } from './hooks.js';
 import { hooksSvg } from './hook-render.js';
+import { beginLabels } from './label-place.js';
 import { bindHooks, hook2Handlers, hook2Pending, hookCtx, renderHookTab, bindHookTab, cancelHook2 } from './ui-hooks.js';
 import { bindStrip, renderStrip, renderStripSettings } from './ui-strip.js';
 import { objectsSvg, objNearPoints } from './obj-render.js';
@@ -75,6 +77,7 @@ function requestDraw() {
     // 広域ではルート線（TACAN 以外）を隠す
     $('map').classList.toggle('zoom-wide', view.scale < WIDE_SCALE);
     const hides = officialHides(state.settings);
+    beginLabels();
     drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, objSvg: objLayerSvg() + hookLayerSvg(), topSvg: drawSvg(view, state.settings.layers.draw) + printSvg(view) + rulerSvg(view, currentVariation().value, state.cursor) });
     const bar = scaleBar(view);
     $('scaleBar').style.width = `${bar.px}px`;
@@ -310,7 +313,7 @@ function wireEvents() {
   $('rulerBtn').addEventListener('click', () => { $('rulerBtn').classList.toggle('active', toggleRuler()); requestDraw(); });
   on('own', (own) => { onOwnUpdate(own); applyOrientation(); renderDataPanel(); refreshMez(); renderStrip(); requestDraw(); });
   // SOL・DOL の一覧で直したときは一覧を作り直さない（方位から距離へ移る間に入力が消えないように）
-  on('objects', () => { dropDeadHooks(findObject); refreshMez(); renderStrip(); if (!objTabEditing()) renderTab(); requestDraw(); });
+  on('objects', () => { dropDeadHooks(findObject); refreshMez(); renderStrip(); renderDolList(); if (!objTabEditing()) renderTab(); requestDraw(); });
   on('hooks', () => { renderDataPanel(); renderStrip(); if (openTab === 'hook') renderTab(); requestDraw(); });
   on('route', () => { bumpProcContext(); syncProcRoutes(); renderDataPanel(); renderNavOverlays(); renderTab(); refreshNavGeo(); requestDraw(); });
   on('navdata', () => { refreshCatalog(); refreshNavGeo(true); if (syncProcRoutes()) emit('route'); requestDraw(); });
@@ -330,7 +333,7 @@ function wireEvents() {
   on('settings', () => {
     setInputFormat(state.settings.coordFormat);
     if (state.settings.mode !== 'TAC') cancelHook2();
-    renderStrip();
+    renderStrip(); renderDolList();
     if ($('settingsSheet').classList.contains('open')) renderStripSettings();
     renderTopBar();
     renderDataPanel();
@@ -348,6 +351,7 @@ function bindTacUi() {
   bindObjects();
   bindHooks({ snapRef, requestDraw });
   bindStrip();
+  bindDolList((o) => selectHit({ lat: o.lat, lon: o.lon, name: o.name, objId: o.id }));
 }
 
 async function boot() {
@@ -357,6 +361,7 @@ async function boot() {
   });
   requestPersistence();
   document.title = `${self.APP_NAME} ${self.APP_VERSION}`;
+  document.querySelectorAll('[data-app-ver]').forEach((el) => { el.textContent = `${self.APP_NAME} ${self.APP_VERSION}`; });   // 設定・管理の一番上に小さく
   await loadSettings();
   await Promise.all([loadAircraft(), loadRoutes(), loadUserPoints(), loadNavData(), loadProcedures(), loadAipRunways()]);
   const s = state.settings;
@@ -403,7 +408,7 @@ async function boot() {
   resumeGps();   // 前回 GPS を受信していたら再開（手動位置より後＝GPS が優先）
   renderTopBar();
   renderDataPanel();
-  renderStrip();
+  renderStrip(); renderDolList();
   applyOrientation();
   requestDraw();
   initAndroid();

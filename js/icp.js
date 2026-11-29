@@ -20,6 +20,7 @@ export function icpEnabled() {
 }
 
 function keyHtml(key, cls = '') {
+  if (key === 'RCL') return `<button type="button" class="icp-key ${cls} bs" data-icp="RCL" aria-label="1文字消す（RCL）"><small>RCL</small><span>⌫</span></button>`;   // バックスペース（2026-11-29）
   const hemi = { 2: 'N', 4: 'W', 6: 'E', 8: 'S' }[key];
   const sub = SUB[key] !== undefined ? `<small>${hemi ? `<b>${hemi}</b> ` : ''}${SUB[key]}</small>` : '';
   return `<button type="button" class="icp-key ${cls}" data-icp="${key}">${sub}<span>${key}</span></button>`;
@@ -186,6 +187,7 @@ export function openIcp(input) {
 export function closeIcp() {
   if (!el) return;
   el.classList.add('hidden');
+  unlock(k.input);
   k.input?.classList.remove('icp-target');
   k.input?.blur();
   k.input = null;
@@ -193,11 +195,21 @@ export function closeIcp() {
 
 export function icpOpen() { return !!el && !el.classList.contains('hidden'); }
 
-/* ==== bindIcp ==== 押す前に OS のキーボードを止め（inputmode="none"）、フォーカスで開く。ABC を押した欄は離れたら元に戻す */
+/* ==== lock / unlock ==== テンキーで入れる間は欄を読み取り専用にする（inputmode="none" だけでは Android で OS のキーボードが出ることがある。2026-11-29 実機） */
+function lock(input) {
+  input.setAttribute('inputmode', 'none');
+  if (!input.readOnly) { input.readOnly = true; input.dataset.kpRo = '1'; }
+}
+
+function unlock(input) {
+  if (input?.dataset.kpRo) { input.readOnly = false; delete input.dataset.kpRo; }
+}
+
+/* ==== bindIcp ==== 押す前に OS のキーボードを止め（読み取り専用＋inputmode="none"）、フォーカスで開く。ABC を押した欄は離れたら元に戻す */
 export function bindIcp() {
   const hit = (e) => e.target instanceof HTMLInputElement && e.target.matches(TARGET) && !e.target.dataset.kpOff && icpEnabled();
-  document.addEventListener('pointerdown', (e) => { if (hit(e)) e.target.setAttribute('inputmode', 'none'); }, true);
-  document.addEventListener('focusin', (e) => { if (hit(e)) { e.target.setAttribute('inputmode', 'none'); openIcp(e.target); } });
+  document.addEventListener('pointerdown', (e) => { if (hit(e)) lock(e.target); }, true);
+  document.addEventListener('focusin', (e) => { if (hit(e)) { lock(e.target); openIcp(e.target); } });
   document.addEventListener('focusout', (e) => {
     const t = e.target;
     if (t === k.input) closeIcp();   // ほかを押した（テンキーのキーはフォーカスを奪わない）

@@ -13,6 +13,7 @@ import { gsiVariation, toMagnetic, formatBearing } from './geo.js';
 import { esc } from './map-render.js';
 import { formatClock, formatDuration, parseClock, now } from './clock.js';
 import { logReqGs, gsLevel } from './tos.js';
+import { applyDTos, parseDTos, formatDTos, setPointTos } from './dtos.js';
 
 const PHASE_LABELS = { auto: '自動', climb: '上昇', cruise: '巡航', descent: '降下' };
 const UNIT_LABEL = { TAS: 'KTAS', MACH: 'MACH', IAS: 'KIAS' };
@@ -46,7 +47,31 @@ function routeFields(r) {
     <div class="row wrap">${f('bingo', 'BINGO lb')}<label class="grow">BINGO 地点<input type="text" data-rf="bingoPointText" value="${esc(r.bingoPoint?.name || '')}" placeholder="未設定＝現在の燃料で判定" list="ptSuggest" /></label></div>
     <div class="row wrap">${f('homeBingo', 'HOME BINGO lb')}<label class="grow">HOME 地点<select data-rf="homeBingoPointId"><option value="">目的地（接地時）</option>${r.points.slice(1, -1).map((p, i) => `<option value="${p.id}" ${p.id === r.homeBingoPointId ? 'selected' : ''}>${i + 1} ${esc(p.name)}</option>`).join('')}</select></label></div>
     <div class="row wrap"><label>予報風 °T<input type="number" data-rf="windDir" value="${esc(val(r.wind?.dir))}" /></label>
-      <label>kt<input type="number" data-rf="windSpd" value="${esc(val(r.wind?.spd))}" /></label>${f('isaDev', 'ISA偏差 ℃')}</div>`;
+      <label>kt<input type="number" data-rf="windSpd" value="${esc(val(r.wind?.spd))}" /></label>${f('isaDev', 'ISA偏差 ℃')}</div>${dtosRow(r)}`;
+}
+
+/* ==== dtosRow ==== D-TOS：全部の TOS をオリジナル基準でずらす（2026-11-29）。今のずれ・±ボタン・直接入力（±MMSS）・0 に戻す */
+const DTOS_STEPS = [-60, -10, 10, 60];
+function dtosRow(r) {
+  const n = [...r.points, ...(r.alternate || [])].filter((p) => p.tos).length;
+  const btn = (v) => `<button type="button" class="btn sm" data-dtos="${v}">${v < 0 ? '−' : '+'}${formatDTos(Math.abs(v)).slice(1)}</button>`;
+  return `<div class="row wrap dtos-row"><b>D-TOS</b><span id="dtosVal" class="dtos-val${r.dTos ? ' on' : ''}">${esc(formatDTos(r.dTos))}</span>${DTOS_STEPS.map(btn).join('')}
+    <input id="dtosIn" type="number" class="num6" inputmode="numeric" placeholder="±MMSS" data-kp-enter="#dtosSet" aria-label="D-TOS ±MMSS" />
+    <button type="button" id="dtosSet" class="btn sm primary" data-dtos="set">SET</button><button type="button" class="btn sm" data-dtos="0">0</button>
+    <span class="muted small">${n ? `TOS ${n} 点をオリジナルから一括でずらす` : 'TOS が入った点なし'}</span><span id="dtosStatus" class="muted small"></span></div>`;
+}
+
+/* ==== dtosAction ==== D-TOS のボタン：±（今のずれに足す）・SET（入れた値にする）・0（元に戻す） */
+function dtosAction(r, t, el) {
+  const k = t.dataset.dtos;
+  let v = Number(k);
+  if (k === 'set') {
+    v = parseDTos(el.querySelector('#dtosIn')?.value);
+    if (v === null) { const s = el.querySelector('#dtosStatus'); if (s) s.textContent = '±MMSS（例 -130＝−1:30）'; return; }
+  } else if (k !== '0') v = (r.dTos || 0) + v;
+  applyDTos(r, v);
+  saveRoutes();
+  emit('route');
 }
 
 /* ==== procPicker ==== DEP の行に SID → その TRANSITION、DST の行に STAR の TRANSITION → STAR・APP。
@@ -167,6 +192,7 @@ export function bindRouteTab(el, rerender) {
     if (t.dataset.insmode) { insertMode = t.dataset.insmode; return; }
     if (!r) return;
     if (t.dataset.rf) setRouteField(r, t.dataset.rf, t.value);
+    else if (t.dataset.pf === 'tos') setPointTos(r, r[t.dataset.list][Number(t.dataset.i)], t.value);   // D-TOS 中はオリジナルも合わせる
     else if (t.dataset.pf) setPointField(r[t.dataset.list][Number(t.dataset.i)], t.dataset.pf, t.value);
     else return;
     saveRoutes();
@@ -188,6 +214,7 @@ export function bindRouteTab(el, rerender) {
     if (act === 'activate' && r) setActiveRoute(r.id);
     if (act === 'reset' && r) resetFlight(r);
     if (t.dataset.add && r) { handleAdd(r, t.dataset.add, el); return; }
+    if (t.dataset.dtos && r) { dtosAction(r, t, el); return; }
     if (t.dataset.pact && r) pointAction(r, t.dataset.pact, t.dataset.list, Number(t.dataset.i));
     if (t.hasAttribute('data-punit') && r) togglePointUnit(r[t.dataset.list][Number(t.dataset.i)], r);
     if (act || t.dataset.pact || t.hasAttribute('data-punit')) emit('route');
