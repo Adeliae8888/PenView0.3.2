@@ -12,6 +12,9 @@ import { STRIP_ITEMS, STRIP_MIN, STRIP_MAX, normalizeStrip, stripValue, stripLev
 
 const $ = (id) => document.getElementById(id);
 const LONG_PRESS_MS = 550;
+const SLOT_MIN_PX = 112;                    // 欄の幅がこれ未満になるなら2段にする
+const FONT_MIN_PX = 10;                     // 文字はここまで縮める（それでも入らなければ … ）
+const WRAP_BELOW_PX = 14;                   // ここまで縮めても入らない値は空白で2行にする
 const sw = { acc: 0, startedAt: null };   // ストップウォッチ（保存しない）
 let press = null;
 let picking = null;                         // 項目を選んでいる欄の番号
@@ -58,6 +61,22 @@ export function renderStrip() {
     const val = esc(stripValue(k, env)).replace(/\n/g, '<br>');   // NEXT TOS・DEST TOS は2段
     return `<button type="button" class="ts-slot${run}${warn}${lv ? ` lv-${lv}` : ''}${val.includes('<br>') ? ' two' : ''}" data-slot="${i}" data-key="${k}"><b>${esc(STRIP_ITEMS[k][0])}</b><span>${val}</span></button>`;
   }).join('');
+  fitStrip(el, slots.length);
+}
+
+/* ==== fitStrip ==== 見切れ対策（2026-11-27 実機）：欄が狭ければ2段にし、それでも入らない値は文字を縮める。帯の高さは --strip-h（縮尺等をその上へ） */
+function fitStrip(el, n) {
+  el.classList.toggle('rows2', el.clientWidth / n < SLOT_MIN_PX);
+  el.querySelectorAll('.ts-slot span').forEach((s) => {
+    s.style.fontSize = '';
+    s.classList.remove('wrap');
+    const over = () => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 1;
+    let size = parseFloat(getComputedStyle(s).fontSize);
+    while (over() && size > WRAP_BELOW_PX) { size -= 1; s.style.fontSize = `${size}px`; }
+    if (over() && /\s/.test(s.textContent)) s.classList.add('wrap');   // 長い値（座標・長い名前）は空白で2行に
+    while (over() && size > FONT_MIN_PX) { size -= 1; s.style.fontSize = `${size}px`; }
+  });
+  document.body.style.setProperty('--strip-h', `${el.offsetHeight}px`);
 }
 
 /* ==== openPicker ==== 欄の項目を選ぶ一覧（グループごと） */

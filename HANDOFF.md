@@ -1,3 +1,17 @@
+# HANDOFF 0.3.5（2026-11-29 パブリッシュ）＝ 下の帯の見切れの直し ＋ TAC の OBJ ボタン ＋ README を短く（ユーザー指定「PenView 0.3.5 nav app」のみ）
+- 配布：GitHub の Adeliae8888/PenView0.3.2（GitHub Pages）に上書きしていく（ユーザー決定 2026-11-29）
+## TAC の OBJ ボタン（2026-11-29 ユーザー依頼：SOL・DOL・HOOK へ ROUTE を通らずに）
+- 右の列（TAC だけ）に OBJ：データシートを SOL・DOL・HOOK のタブだけで開く（#dataSheet.tac-tabs）。前に見た TAC のタブで開く（既定 DOL）。ROUTE は今までどおり全部のタブ（TAC のタブを見ていたらルートのタブで開く）
+- e2e-tac2 に3項目。FUNCTIONS 762 → 762（openSheet に引数を足しただけ）
+- REC（記録と再生）は未実装（SPEC §10 の⑤）
+
+## 下の帯の見切れ（2026-11-27 ユーザーの実機：タブレット縦で NEXT ETA・DEST ETA・HOOK が …）
+- ui-strip.js fitStrip（新規）：欄の幅が SLOT_MIN_PX（112）未満なら2段（.rows2。画面の幅の決め打ちをやめた）。入らない値は 14px まで縮め、まだ入らなければ空白で2行、最後は 10px まで。帯の高さを --strip-h に入れ、縮尺・クレジット・カーソル座標をその上へ
+- e2e-strip-fit（新規 12 項目）：600×960・390×844・1180×820・1280×800・800×1280・360×740 で欄 6／8、はみ出しなし・縮尺が帯の上
+- FUNCTIONS 761 → 762
+
+---
+
 # HANDOFF 0.3.4（2026-11-27 パブリッシュ）＝ TOS の要求 GS
 - js/tos.js（新規）：requiredGs・gsLevel（fast＝赤／slow＝黄、差 TOS_GS_TOL_KT 以内は色なし）・distAlong（今の位置からルート沿い、区間の距離は計画の区間があればそれ）・distFromDep・tosInfo（liveNav の tosNext・tosDest）・logReqGs
 - strip.js：項目 nextTos・destTos（tosText＝"GS xxx\nTOS hh:mm:ss"）、stripLevel。ui-strip.js：改行は <br>、欄に lv-fast／lv-slow

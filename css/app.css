@@ -498,18 +498,15 @@ input.icp-target { outline: 2px solid #4ade80; }
 .strip-picker .chip small { color: var(--muted); }
 .strip-picker .chip.on { border-color: var(--tac); color: var(--tac); }
 .tac-strip-on .data-panel { display: none; }   /* TAC パネルは帯に統合（2026-11-27） */
-.tac-strip-on .scale { bottom: calc(env(safe-area-inset-bottom) + 90px); }
-.tac-strip-on .credit { bottom: calc(env(safe-area-inset-bottom) + 70px); }
-.tac-strip-on .cursor-readout { bottom: calc(env(safe-area-inset-bottom) + 112px); }
+.tac-strip-on .scale { bottom: calc(var(--strip-h, 64px) + 24px); }
+.tac-strip-on .credit { bottom: calc(var(--strip-h, 64px) + 4px); }
+.tac-strip-on .cursor-readout { bottom: calc(var(--strip-h, 64px) + 46px); }
 @media (max-width: 640px) {
-  .tac-strip { grid-template-columns: repeat(var(--strip-half, 3), minmax(0, 1fr)); }
   .ts-slot { min-height: 44px; }
   .ts-slot span { font-size: 16px; }
-  .tac-strip-on .scale { bottom: calc(env(safe-area-inset-bottom) + 250px); }
-  .tac-strip-on .credit { bottom: calc(env(safe-area-inset-bottom) + 232px); }
-  .tac-strip-on .cursor-readout { bottom: calc(env(safe-area-inset-bottom) + 272px); }
   .strip-picker { bottom: 112px; }
 }
+.tac-strip.rows2 { grid-template-columns: repeat(var(--strip-half, 3), minmax(0, 1fr)); }
 
 /* ==== TOS の要求 GS（2026-11-27）：速く＝赤、遅く＝黄 ==== */
 .ts-slot.two span { font-size: 14px; line-height: 1.2; }
@@ -518,3 +515,7 @@ input.icp-target { outline: 2px solid #4ade80; }
 .req-gs { font-weight: 800; margin-left: 8px; }
 .log td.req-gs { margin-left: 0; }
 input.num6 { width: 7.5em; }
+.ts-slot span.wrap { white-space: normal; line-height: 1.15; max-height: 2.4em; overflow-wrap: anywhere; }
+/* TAC の OBJ ボタンから開いたときは SOL・DOL・HOOK のタブだけ（2026-11-29） */
+#dataSheet.tac-tabs [data-tab]:not([data-tab="sol"]):not([data-tab="dol"]):not([data-tab="hook"]) { display: none; }
+#tacSheetBtn.active { background: #083344; color: var(--tac); border-color: var(--tac); }

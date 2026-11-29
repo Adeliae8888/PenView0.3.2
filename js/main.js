@@ -125,8 +125,14 @@ function renderTab() {
   TABS[openTab][0]($(`tab-${openTab}`));
 }
 
-function openSheet(tab = openTab) {
+const TAC_TABS = ['sol', 'dol', 'hook'];
+let lastTacTab = 'dol';
+
+/* ==== openSheet ==== データシートを開く。tacOnly＝TAC の OBJ ボタンから（SOL・DOL・HOOK のタブだけ出す） */
+function openSheet(tab = openTab, tacOnly = false) {
   openTab = tab;
+  if (TAC_TABS.includes(tab)) lastTacTab = tab;
+  $('dataSheet').classList.toggle('tac-tabs', tacOnly || ($('dataSheet').classList.contains('tac-tabs') && TAC_TABS.includes(tab)));
   $('settingsSheet').classList.remove('open');
   $('infoSheet').classList.remove('open');
   $('dataSheet').classList.add('open');
@@ -136,7 +142,18 @@ function openSheet(tab = openTab) {
 function bindDataSheet() {
   Object.entries(TABS).forEach(([k, [, bind]]) => bind?.($(`tab-${k}`), renderTab));
   document.querySelectorAll('#dataSheet [data-tab]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.tab)));
-  $('routeBtn').addEventListener('click', () => ($('dataSheet').classList.contains('open') ? $('dataSheet').classList.remove('open') : openSheet()));
+  $('routeBtn').addEventListener('click', () => {
+    const sheet = $('dataSheet');
+    if (sheet.classList.contains('open') && !sheet.classList.contains('tac-tabs')) { sheet.classList.remove('open'); return; }
+    sheet.classList.remove('tac-tabs');
+    openSheet(TAC_TABS.includes(openTab) ? 'route' : openTab);
+  });
+  // TAC：右の列の OBJ で SOL・DOL・HOOK を直接開く（ROUTE を通らない。2026-11-29 ユーザー依頼）
+  $('tacSheetBtn').addEventListener('click', () => {
+    const sheet = $('dataSheet');
+    if (sheet.classList.contains('open') && sheet.classList.contains('tac-tabs')) { sheet.classList.remove('open'); return; }
+    openSheet(lastTacTab, true);
+  });
 }
 
 /* ==== followAnchor ==== 追従中は自機の画面位置を拡大縮小の中心にする（追従が外れない） */

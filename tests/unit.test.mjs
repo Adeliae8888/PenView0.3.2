@@ -1049,3 +1049,108 @@ test('座標：記号なしの数字を選択中の形式で読む（DDM／DMS�
   assert.equal(parseCoordinate('N3672234E14024234', { format: 'DDM' }), null);   // 分が 60 以上
   assert.equal(parseCoordinate('N366014E1402414', { format: 'DMS' }), null);
 });
+
+import { etaTable as etaTableP } from '../js/nav.js';
+test('機体・形態なしの計画：針路・距離は出し、時間は STPT の速度で、燃料は不明。飛行中は今の GS で ETA', () => {
+  const a = { name: 'A', ...destination(DEP, 90, 100), alt: 25000, speed: { unit: 'TAS', value: 400 } };
+  const b = { name: 'B', ...destination(a, 90, 60), alt: 25000 };
+  const route = { points: [DEP, a, b], alternate: [], activeIdx: 1, flight: {} };
+  const plan = computePlan(route, null);
+  assert.equal(plan.ok, false, '燃料系は使わない');
+  assert.ok(plan.partial);
+  assert.deepEqual(plan.missing, ['機体・形態が未選択']);
+  assert.equal(plan.legs.length, 2);
+  near(plan.legs[0].dist, 100, 0.01);
+  near(plan.legs[0].time, 100 / 400, 1e-6, 'STPT の速度（無風）で時間');
+  assert.ok(Number.isNaN(plan.legs[1].time), '速度が無い区間の時間は不明');
+  assert.ok(Number.isNaN(plan.legs[0].fuel) && Number.isNaN(plan.destLanding), '燃料は不明');
+  assert.equal(estimateFuel(plan, route, Date.now()), NaN);
+  const t0 = Date.parse('2026-11-09T00:00:00Z');
+  route.flight = { takeoffAt: t0 };
+  const own = { ...destination(DEP, 90, 50), gs: 300 };
+  const etas = etaTableP({ route, plan }, own, t0 + 3600000);
+  near((etas[1] - t0 - 3600000) / 3600000, 50 / 300, 1e-3, 'アクティブは今の GS');
+  near((etas[2] - etas[1]) / 3600000, 60 / 300, 1e-3, '時間が不明な先の区間も今の GS で');
+});
+
+import { normalizeRef, resolveRef, measureBr, formatBr, sameRef, refOfHit, MAX_HOOK2 } from '../js/hooks.js';
+test('Hook：参照の解決・BR の表記（10nm 未満は小数1桁）', () => {
+  const own = { lat: 36, lon: 140 };
+  const objs = [{ id: 'a', name: 'SA6', lat: 36, lon: 140.5, status: 'ACTIVE' }, { id: 'b', name: 'X', lat: 36.1, lon: 140, status: 'DESTROYED' }];
+  const ctx = { own, bullseye: { lat: 36.5, lon: 140, name: 'BULL' }, findObject: (id) => objs.find((o) => o.id === id) || null };
+  assert.equal(resolveRef({ kind: 'own' }, ctx).name, 'OWN');
+  assert.equal(resolveRef({ kind: 'own' }, { ...ctx, own: { lat: null } }), null, '自機なし');
+  assert.equal(resolveRef({ kind: 'bull' }, ctx).name, 'BULL');
+  assert.equal(resolveRef({ kind: 'obj', id: 'a' }, ctx).name, 'SA6');
+  assert.equal(resolveRef({ kind: 'obj', id: 'zz' }, ctx), null, '消えた id');
+  assert.ok(resolveRef({ kind: 'obj', id: 'b' }, ctx).hidden, 'DESTROYED は隠す');
+  assert.equal(resolveRef({ kind: 'fix', lat: 35, lon: 139, name: 'HUC' }, ctx).name, 'HUC');
+  assert.equal(normalizeRef({ kind: 'obj' }), null);
+  assert.equal(normalizeRef({ kind: 'fix', lat: 'x', lon: 1 }), null);
+  const m = measureBr(own, objs[0], 0);
+  near(m.brg, 90, 0.5);
+  assert.equal(formatBr(m), `090/${Math.round(m.nm)}`, '10nm 以上は整数');
+  assert.equal(formatBr({ brg: 45.2, nm: 7.44 }), '045/7.4', '10nm 未満は小数1桁');
+  assert.equal(formatBr(null), '---/--');
+  assert.ok(sameRef({ kind: 'obj', id: 'a' }, { kind: 'obj', id: 'a' }) && !sameRef({ kind: 'own' }, { kind: 'bull' }));
+  assert.deepEqual(refOfHit({ objId: 'a', lat: 1, lon: 2 }), { kind: 'obj', id: 'a' });
+  assert.deepEqual(refOfHit({ ref: { kind: 'bull' }, lat: 1, lon: 2 }), { kind: 'bull' });
+  assert.equal(refOfHit({ lat: 1, lon: 2, name: 'P' }).kind, 'fix');
+  assert.equal(MAX_HOOK2, 8);
+});
+
+import { normalizeStrip, stripValue, nearestThreat, STRIP_DEFAULT } from '../js/strip.js';
+test('下の帯：欄の数・項目の値・一番近い脅威', () => {
+  assert.deepEqual(normalizeStrip(null), STRIP_DEFAULT);
+  assert.equal(normalizeStrip(['gs']).length, 4, '4 個未満は補う');
+  assert.equal(normalizeStrip(Array(12).fill('gs')).length, 8, '8 個まで');
+  assert.deepEqual(normalizeStrip(['gs', 'nope', 'alt', 'trk', 'clock']), ['gs', 'alt', 'trk', 'clock'], '知らない項目は除く');
+  const own = { lat: 36, lon: 140, gs: 420.4, alt: 25012, trk: 90 };
+  const list = [
+    { id: 1, name: 'FAR', side: 'hostile', type: 'sam', lat: 36, lon: 141, rings: [], status: 'ACTIVE' },
+    { id: 2, name: 'NEAR', side: 'hostile', type: 'ground', lat: 36, lon: 140.2, rings: [{ r: 5, color: 'red' }], status: 'ACTIVE' },
+    { id: 3, name: 'DEAD', side: 'hostile', type: 'sam', lat: 36, lon: 140.05, rings: [], status: 'DESTROYED' },
+    { id: 4, name: 'BLUE', side: 'friendly', type: 'sam', lat: 36, lon: 140.01, rings: [], kind: 'static' },
+  ];
+  const th = nearestThreat(own, list, 0);
+  assert.equal(th.o.name, 'NEAR', '敵の SAM／赤い円のうち近いもの（DESTROYED・味方は除く）');
+  const e = { own, variation: 0, bullseye: { lat: 36, lon: 139, name: 'BULL' }, coordFormat: 'DDM', t: Date.parse('2026-11-27T01:02:03Z'), threat: th, hook: null, live: null, mez: [] };
+  assert.equal(stripValue('gs', e), '420');
+  assert.equal(stripValue('trk', e), '090°');
+  assert.match(stripValue('ownBe', e), /^090\/4\d$/);
+  assert.match(stripValue('threat', e), /^NEAR 090\/9\.\d$/);
+  assert.equal(stripValue('hook', e), '---');
+  assert.equal(stripValue('nextEta', e), '---', 'ルートなし');
+  assert.equal(stripValue('mez', e), 'CLR');
+  assert.equal(stripValue('stopwatch', { ...e, stopwatchMs: 65000 }), '01:05');
+  assert.equal(stripValue('elapsed', { ...e, takeoffAt: e.t - 3723000 }), '1:02:03');
+});
+
+import { requiredGs, gsLevel, distAlong, distFromDep, tosInfo, logReqGs } from '../js/tos.js';
+test('TOS：要求 GS（NEXT・DEST・離陸前のログ）と色', () => {
+  const t = Date.parse('2026-11-27T01:00:00Z');
+  near(requiredGs(60, t + 3600000, t), 60, 1e-9, '60nm を1時間で 60kt');
+  assert.ok(Number.isNaN(requiredGs(60, t - 1000, t)), '過ぎた TOS は ---');
+  assert.ok(Number.isNaN(requiredGs(60, null, t)));
+  assert.equal(gsLevel(450, 400), 'fast', '今より速く＝赤');
+  assert.equal(gsLevel(350, 400), 'slow', '今より遅く＝黄');
+  assert.equal(gsLevel(402, 400), '', 'ほぼ同じ');
+  assert.equal(gsLevel(450, null), '', '今の GS が不明');
+  const P0 = { name: 'DEP', lat: 36, lon: 140 };
+  const P1 = { name: 'A', ...destination(P0, 90, 60), tos: '013000' };
+  const P2 = { name: 'B', ...destination(P1, 90, 40), tos: '0200' };
+  const route = { points: [P0, P1, P2], activeIdx: 1, flight: { takeoffAt: t - 600000 }, plannedTakeoff: '0100' };
+  const own = { ...destination(P0, 90, 30), gs: 400 };
+  near(distAlong(route, null, own, 1), 30, 0.05);
+  near(distAlong(route, null, own, 2), 70, 0.05, 'DEST はルート沿い');
+  assert.ok(Number.isNaN(distAlong(route, null, own, 0)), '通過済み');
+  near(distFromDep(route, null, 2), 100, 0.05);
+  const info = tosInfo({ route, plan: null }, own, t);
+  near(info.tosNext.req, 60, 0.2, '30nm を 30 分＝60kt');
+  assert.equal(info.tosNext.level, 'slow');
+  near(info.tosDest.req, 70, 0.2, '70nm を 60 分');
+  assert.equal(info.tosDest.name, 'B');
+  const before = { ...route, flight: {}, activeIdx: 1 };
+  near(logReqGs(before, null, own, 1, t, t).req, 120, 0.3, '離陸前：出発点から 60nm を 30 分');
+  assert.equal(logReqGs(before, null, own, 0, t, t).tos, null, 'TOS の無い点');
+});
