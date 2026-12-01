@@ -1,6 +1,9 @@
 /* ==== obj-render.js ==== TAC オブジェクトの描画（TAC 1版目）：形＝種類、色＝陣営。円（最大3重）は DOWN で破線、DESTROYED は描かない
  * view（画面・印刷の視点）を受けて SVG の文字列を返すだけ */
 import { destination } from './geo.js';
+import { isMoving, drPos, fixAge, formatAge } from './motion.js';
+
+const VECTOR_SEC = 60;   // 動く DOL の進行方向の線：この秒数先の DR 位置まで
 
 const SIDE_COLORS = { hostile: '#ef4444', friendly: '#3b82f6', unknown: '#facc15', neutral: '#f8fafc', none: '#22c55e' };
 export const RING_HEX = { red: '#ef4444', yellow: '#facc15', blue: '#60a5fa', green: '#22c55e' };
@@ -34,8 +37,16 @@ function ringsSvg(view, o, warn) {
 }
 const latLonOf = (p) => [p.lat, p.lon];
 
-/* ==== symbolSvg ==== 記号＋名前（説明があれば2行目）。sel＝選択中は枠 */
-function symbolSvg(view, o, sel) {
+/* ==== vectorSvg ==== 動く DOL：今の位置から VECTOR_SEC 秒先の DR 位置までの線 */
+function vectorSvg(view, o, p, t) {
+  if (!isMoving(o)) return '';
+  const q = drPos(o, t + VECTOR_SEC * 1000);
+  const e = view.geoToScreen(q.lat, q.lon);
+  return `<path class="tobj-vec" d="M0 0L${(e.x - p.x).toFixed(1)} ${(e.y - p.y).toFixed(1)}" stroke="${sideColor(o.side)}"/>`;
+}
+
+/* ==== symbolSvg ==== 記号＋名前（説明があれば2行目）。sel＝選択中は枠。動く DOL は進行方向の線と最後の位置からの経過 */
+function symbolSvg(view, o, sel, t) {
   const p = view.geoToScreen(o.lat, o.lon);
   if (p.x < -VIEW_MARGIN_PX || p.y < -VIEW_MARGIN_PX || p.x > view.width + VIEW_MARGIN_PX || p.y > view.height + VIEW_MARGIN_PX) return '';
   const col = sideColor(o.side);
@@ -43,15 +54,16 @@ function symbolSvg(view, o, sel) {
   const fill = line ? 'none' : `${col}`;
   const status = o.kind === 'dynamic' && o.status !== 'ACTIVE' ? `<tspan x="13" dy="12" class="tobj-st">${esc(o.status)}</tspan>` : '';
   const desc = o.desc ? `<tspan x="13" dy="12">${esc(o.desc)}</tspan>` : '';
+  const age = isMoving(o) ? `<tspan x="13" dy="12" class="tobj-age">${esc(formatAge(fixAge(o, t)))}</tspan>` : '';
   return `<g class="tobj tobj-${o.type}${sel ? ' sel' : ''}" data-obj="${esc(o.id)}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})">`
-    + `${sel ? '<circle class="tobj-selring" r="15"/>' : ''}<path d="${symbolPath(o.type)}" fill="${fill}" fill-opacity="${line ? 0 : 0.35}" stroke="${col}"/>`
-    + `<text x="13" y="-3" fill="${col}">${esc(o.name)}${desc}${status}</text></g>`;
+    + `${vectorSvg(view, o, p, t)}${sel ? '<circle class="tobj-selring" r="15"/>' : ''}<path d="${symbolPath(o.type)}" fill="${fill}" fill-opacity="${line ? 0 : 0.35}" stroke="${col}"/>`
+    + `<text x="13" y="-3" fill="${col}">${esc(o.name)}${desc}${status}${age}</text></g>`;
 }
 
 /* ==== objectsSvg ==== 円を先に、記号を後に（記号が円に隠れない）。warn＝MEZ 警報中の id の Set */
-export function objectsSvg(view, list, { selected = null, warn = new Set() } = {}) {
+export function objectsSvg(view, list, { selected = null, warn = new Set(), t = Date.now() } = {}) {
   const shown = list.filter((o) => !hidden(o));
-  return `<g class="tobjs">${shown.map((o) => ringsSvg(view, o, warn.has(o.id))).join('')}${shown.map((o) => symbolSvg(view, o, o.id === selected)).join('')}</g>`;
+  return `<g class="tobjs">${shown.map((o) => ringsSvg(view, o, warn.has(o.id))).join('')}${shown.map((o) => symbolSvg(view, o, o.id === selected, t)).join('')}</g>`;
 }
 
 /* ==== objNearPoints ==== 画面の (sx,sy) から radius px 以内のオブジェクト（近い順）。地点カーソル・吸い付きに使う（map-render nearPoints と同じ形） */

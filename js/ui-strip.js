@@ -13,7 +13,7 @@ import { STRIP_ITEMS, STRIP_MIN, STRIP_MAX, normalizeStrip, stripValue, stripLev
 const $ = (id) => document.getElementById(id);
 const LONG_PRESS_MS = 550;
 const SLOT_MIN_PX = 112;                    // 欄の幅がこれ未満になるなら2段にする
-const FONT_MIN_PX = 10;                     // 文字はここまで縮める（それでも入らなければ … ）
+const FONT_MIN_PX = 9;                      // 文字はここまで縮める（それでも入らなければ … ）
 const WRAP_BELOW_PX = 14;                   // ここまで縮めても入らない値は空白で2行にする
 const sw = { acc: 0, startedAt: null };   // ストップウォッチ（保存しない）
 let press = null;
@@ -48,7 +48,7 @@ export function renderStrip() {
   const on = stripOn();
   document.body.classList.toggle('tac-strip-on', on);
   el.classList.toggle('hidden', !on);
-  if (!on) return;
+  if (!on) { fitMapCtrl(); return; }
   const t = now();
   const env = stripEnv(t);
   const slots = stripSlots();
@@ -64,19 +64,64 @@ export function renderStrip() {
   fitStrip(el, slots.length);
 }
 
-/* ==== fitStrip ==== 見切れ対策（2026-11-27 実機）：欄が狭ければ2段にし、それでも入らない値は文字を縮める。帯の高さは --strip-h（縮尺等をその上へ） */
+/* ==== fitStrip ==== 見切れ対策（2026-11-27 実機・2026-12-01 再修正）：欄が狭ければ2段にし、それでも入らない値は文字を縮める。帯の高さは --strip-h（縮尺等をその上へ）
+ * 判定は文字の実際の幅（小数）で厳密に（scrollWidth は整数に丸めるので、わずかにはみ出して「…」になっていた）。縦のはみ出しも見る。2行の値（TOS）は折り返さずに縮める。長い値は最大3行まで折り返す */
 function fitStrip(el, n) {
   el.classList.toggle('rows2', el.clientWidth / n < SLOT_MIN_PX);
   el.querySelectorAll('.ts-slot span').forEach((s) => {
     s.style.fontSize = '';
-    s.classList.remove('wrap');
-    const over = () => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 1;
+    s.classList.remove('wrap', 'any');
+    const two = s.parentElement.classList.contains('two');
+    const range = document.createRange();
+    range.selectNodeContents(s);
+    const over = () => { const t = range.getBoundingClientRect(); return t.width > s.clientWidth || s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight; };   // 文字の実際の幅（小数）で判定
     let size = parseFloat(getComputedStyle(s).fontSize);
     while (over() && size > WRAP_BELOW_PX) { size -= 1; s.style.fontSize = `${size}px`; }
-    if (over() && /\s/.test(s.textContent)) s.classList.add('wrap');   // 長い値（座標・長い名前）は空白で2行に
-    while (over() && size > FONT_MIN_PX) { size -= 1; s.style.fontSize = `${size}px`; }
+    if (!two && over() && /\s/.test(s.textContent)) s.classList.add('wrap');   // 長い値（座標・長い名前）は空白で折り返す
+    while (over() && size > FONT_MIN_PX) { size -= 0.5; s.style.fontSize = `${size}px`; }
+    if (over() && s.classList.contains('wrap')) s.classList.add('any');
   });
   document.body.style.setProperty('--strip-h', `${el.offsetHeight}px`);
+  fitMapCtrl();
+}
+
+/* ==== fitMapCtrl ==== 右の列のボタン（2026-12-01）：縮尺・下の帯の上までに収める（スマホで下のボタンが帯に隠れていた）
+ * 1列で入らなければ2列・3列に（1列目が右端）。それでも足りなければ方位の左に寄せて上部バーの下から使う。ボタンは 40px 以上を優先、最小 28px */
+const CTRL_BTN_PX = 52;
+const CTRL_GAP_PX = 10;
+const CTRL_OK_PX = 40;
+const CTRL_MIN_PX = 28;
+export function fitMapCtrl() {
+  const ctrl = document.querySelector('.map-ctrl');
+  if (!ctrl) return;
+  const n = [...ctrl.children].filter((b) => getComputedStyle(b).display !== 'none').length;
+  if (!n) return;
+  const comp = $('compass')?.getBoundingClientRect();
+  const barBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
+  const strip = $('tacStrip');
+  const lows = [document.querySelector('.scale')?.getBoundingClientRect().top ?? innerHeight];
+  if (strip && !strip.classList.contains('hidden')) lows.push(strip.getBoundingClientRect().top);
+  const bottom = Math.min(...lows) - 6;
+  const belowCompass = { top: (comp?.bottom || barBottom) + 8, right: 10 };
+  const besideCompass = { top: barBottom + 8, right: comp ? Math.round(innerWidth - comp.left) + 8 : 10 };
+  const plan = (pos, cols) => {
+    const rows = Math.ceil(n / cols);
+    const avail = Math.max(0, bottom - pos.top);
+    const k = Math.min(1, avail / (rows * CTRL_BTN_PX + (rows - 1) * CTRL_GAP_PX));
+    const gap = Math.max(4, Math.floor(CTRL_GAP_PX * k));
+    const size = Math.min(CTRL_BTN_PX, Math.floor((avail - (rows - 1) * gap) / rows));
+    return { ...pos, cols, rows, gap, size, avail };
+  };
+  const tries = [plan(belowCompass, 1), plan(belowCompass, 2), plan(besideCompass, 2), plan(belowCompass, 3), plan(besideCompass, 3)];
+  const p = tries.find((t) => t.size >= CTRL_OK_PX) || tries.reduce((a, t) => (t.size > a.size ? t : a));
+  const size = Math.max(CTRL_MIN_PX, p.size);
+  const h = p.rows * size + (p.rows - 1) * p.gap;
+  const center = (innerHeight - h) / 2;                           // ふだんは画面の縦の中央（今までどおり）
+  Object.assign(ctrl.style, {
+    display: 'grid', gridAutoFlow: 'column', gridTemplateRows: `repeat(${p.rows}, ${size}px)`, gridAutoColumns: `${size}px`, gap: `${p.gap}px`,
+    direction: 'rtl', top: `${Math.round(Math.max(p.top, Math.min(center, bottom - h)))}px`, right: `${p.right}px`, transform: 'none',
+  });
+  ctrl.style.setProperty('--ctrl-btn', `${size}px`);
 }
 
 /* ==== openPicker ==== 欄の項目を選ぶ一覧（グループごと） */

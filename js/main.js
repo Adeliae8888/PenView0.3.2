@@ -1,5 +1,7 @@
 /* ==== main.js ==== 起動と全体の配線：設定読込 → データ読込 → 地図構築 → UI 結線 → Service Worker 登録 */
 import { renderDolList, bindDolList } from './ui-dol.js';
+import { bindRec, recMez } from './ui-rec.js';
+import { bindPlayback, startPlayback, trailSvg } from './ui-playback.js';
 import { state, on, emit, loadSettings, currentVariation, updateSettings, SETTINGS_KEY } from './state.js';
 import { setStoreErrorHandler, requestPersistence, saveLater } from './store.js';
 import { createProjection } from './projection.js';
@@ -28,12 +30,12 @@ import { loadAnnotations } from './annotations.js';
 import { bindCharts, renderChartsList } from './ui-charts.js';
 import { bindDraw, drawSvg, drawHandlers } from './ui-draw.js';
 import { bindPrint, printSvg, printHandlers } from './ui-print.js';
-import { loadObjects, objects, findObject } from './objects.js';
+import { loadObjects, objects, findObject, advanceObjects, objectsOverridden } from './objects.js';
 import { loadHooks, dropDeadHooks, refOfHit } from './hooks.js';
 import { hooksSvg } from './hook-render.js';
 import { beginLabels } from './label-place.js';
 import { bindHooks, hook2Handlers, hook2Pending, hookCtx, renderHookTab, bindHookTab, cancelHook2 } from './ui-hooks.js';
-import { bindStrip, renderStrip, renderStripSettings } from './ui-strip.js';
+import { bindStrip, renderStrip, renderStripSettings, fitMapCtrl } from './ui-strip.js';
 import { objectsSvg, objNearPoints } from './obj-render.js';
 import { mezIds } from './mez.js';
 import { bindIcp } from './icp.js';
@@ -78,7 +80,7 @@ function requestDraw() {
     $('map').classList.toggle('zoom-wide', view.scale < WIDE_SCALE);
     const hides = officialHides(state.settings);
     beginLabels();
-    drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, objSvg: objLayerSvg() + hookLayerSvg(), topSvg: drawSvg(view, state.settings.layers.draw) + printSvg(view) + rulerSvg(view, currentVariation().value, state.cursor) });
+    drawOverlay($('overlay'), view, state, currentVariation().value, navContext(), { navSvg: drawNavOverlay(view, state, win) + procSvg(view), hideObstacles: hides.obstacles, objSvg: trailSvg(view) + objLayerSvg() + hookLayerSvg(), topSvg: drawSvg(view, state.settings.layers.draw) + printSvg(view) + rulerSvg(view, currentVariation().value, state.cursor) });
     const bar = scaleBar(view);
     $('scaleBar').style.width = `${bar.px}px`;
     $('scaleLabel').textContent = `${bar.nm} nm`;
@@ -90,7 +92,15 @@ function requestDraw() {
 /* ==== objLayerSvg ==== TAC オブジェクトの層（レイヤー OFF なら空）。選択中は枠、MEZ 警報中は赤い円を強調 */
 function objLayerSvg() {
   if (!state.settings.layers.objects) return '';
-  return objectsSvg(view, objects(), { selected: state.selection?.objId || null, warn: mezIds() });
+  return objectsSvg(view, objects(), { selected: state.selection?.objId || null, warn: mezIds(), t: now() });
+}
+
+/* ==== onObjMove ==== 動く DOL が進んだ（毎秒）：A-DOL・DOL タブの値と地図を直す（入力中の欄は作り直さない） */
+function onObjMove() {
+  renderDolList();
+  const tab = $('tab-dol');
+  if (openTab === 'dol' && $('dataSheet').classList.contains('open') && !tab?.contains(document.activeElement)) renderTab();
+  requestDraw();
 }
 
 /* ==== hookLayerSvg ==== Hook・2点 Hook（TAC のときだけ） */
@@ -313,7 +323,9 @@ function wireEvents() {
   $('rulerBtn').addEventListener('click', () => { $('rulerBtn').classList.toggle('active', toggleRuler()); requestDraw(); });
   on('own', (own) => { onOwnUpdate(own); applyOrientation(); renderDataPanel(); refreshMez(); renderStrip(); requestDraw(); });
   // SOL・DOL の一覧で直したときは一覧を作り直さない（方位から距離へ移る間に入力が消えないように）
-  on('objects', () => { dropDeadHooks(findObject); refreshMez(); renderStrip(); renderDolList(); if (!objTabEditing()) renderTab(); requestDraw(); });
+  on('objects', () => { if (!objectsOverridden()) dropDeadHooks(findObject);   // 再生中（REC）は今の Hook を消さない
+    refreshMez(); renderStrip(); renderDolList(); if (!objTabEditing()) renderTab(); requestDraw(); });
+  on('objmove', onObjMove);
   on('hooks', () => { renderDataPanel(); renderStrip(); if (openTab === 'hook') renderTab(); requestDraw(); });
   on('route', () => { bumpProcContext(); syncProcRoutes(); renderDataPanel(); renderNavOverlays(); renderTab(); refreshNavGeo(); requestDraw(); });
   on('navdata', () => { refreshCatalog(); refreshNavGeo(true); if (syncProcRoutes()) emit('route'); requestDraw(); });
@@ -323,7 +335,7 @@ function wireEvents() {
   $('compass').addEventListener('click', () => updateSettings({ follow: false, orient: 'north' }));
   setInterval(() => { refreshNavGeo(); requestDraw(); }, NAVGEO_REFRESH_MS);
   on('alert', renderNavOverlays);
-  setInterval(() => { renderNavOverlays(); renderDataPanel(); refreshMez(); renderStrip(); }, 1000);
+  setInterval(() => { advanceObjects(); renderNavOverlays(); renderDataPanel(); recMez(refreshMez()); renderStrip(); }, 1000);   // 動く DOL は毎秒 DR 位置へ
   on('tick', () => { renderDataPanel(); requestDraw(); });
   on('demo', renderDemoBar);
   on('charts', () => { const g = $('geo').querySelector('.charts-layer'); if (g) g.innerHTML = chartsLayerSvg(proj); renderChartsList(); requestDraw(); });
@@ -337,13 +349,14 @@ function wireEvents() {
     if ($('settingsSheet').classList.contains('open')) renderStripSettings();
     renderTopBar();
     renderDataPanel();
+    fitMapCtrl();
     refreshNavGeo();
     refreshMez();
     applyOrientation();
     if (state.selection) renderInfo(lastHits);
     requestDraw();
   });
-  window.addEventListener('resize', () => { measureInsets(); view.resize(); });
+  window.addEventListener('resize', () => { measureInsets(); view.resize(); renderStrip(); fitMapCtrl(); });
 }
 
 /* ==== bindTacUi ==== TAC の画面の結線（オブジェクト・Hook・下の帯） */
@@ -352,6 +365,8 @@ function bindTacUi() {
   bindHooks({ snapRef, requestDraw });
   bindStrip();
   bindDolList((o) => selectHit({ lat: o.lat, lon: o.lon, name: o.name, objId: o.id }));
+  bindPlayback({ requestDraw });
+  bindRec(startPlayback);
 }
 
 async function boot() {

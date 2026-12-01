@@ -119,6 +119,20 @@ const own = (page) => page.evaluate(async () => { const { state } = await import
   await keys(['abc']);
   await page.waitForTimeout(200);
   check('ABC：テンキーを閉じて OS のキーボード（inputmode text・読み取り専用を外す）', await page.locator('.icp:not(.hidden)').count() === 0 && (await page.locator('#bullInput').getAttribute('inputmode')) === 'text' && !(await page.locator('#bullInput').evaluate((i) => i.readOnly)));
+  // B/E：方位で ENTR → 距離の欄へ自動で移る（A-DOL、2026-11-29）
+  await page.evaluate(async () => { document.getElementById('settingsSheet').classList.remove('open'); (await import('/js/state.js')).updateSettings({ mode: 'TAC', tacDolListOpen: true }); (await import('/js/objects.js')).addObject({ kind: 'dynamic', type: 'aircraft', side: 'hostile', name: 'BOGEY', lat: 36, lon: 141 }); });
+  await page.waitForTimeout(400);
+  await page.locator('#dolList [data-dbe="brg"]').first().tap();
+  await page.waitForTimeout(200);
+  await keys(['0', '9', '0', 'ENTR']);
+  await page.waitForTimeout(300);
+  const nextOk = await page.evaluate(() => document.activeElement?.dataset?.dbe === 'dist' && !document.querySelector('.icp').classList.contains('hidden'));
+  check('B/E：方位で ENTR → 距離の欄へ移りテンキーが出る', nextOk);
+  await keys(['2', '5', 'ENTR']);
+  await page.waitForTimeout(300);
+  const be = await page.evaluate(() => [...document.querySelectorAll('#dolList [data-dbe]')].slice(0, 2).map((i) => i.value).join('/'));
+  check('B/E：090/25 が入る', be === '090/25', be);
+  await page.evaluate(async () => { (await import('/js/state.js')).updateSettings({ mode: 'NAV' }); document.getElementById('settingsSheet').classList.add('open'); });
   // 設定で OFF
   await page.evaluate(async () => (await import('/js/state.js')).updateSettings({ icpKeypad: false }));
   await page.locator('#body').count();

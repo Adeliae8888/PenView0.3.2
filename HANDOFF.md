@@ -1,3 +1,26 @@
+# HANDOFF 0.3.7（2026-12-01 パブリッシュ）＝ 0.3.6 以降の修正すべて＋下のボタンの見切れ修正
+- **見切れ修正**（2026-12-01 ユーザー「下のボタンについて、時間とか見切れちゃう」）：ui-strip.js fitStrip を文字の実際の幅（Range）で判定（scrollWidth の丸めで「…」になっていた）・長い値は語の境で最大3行・TOS の2段は折り返さず縮小・BULL 欄の頭の「BULL」を省略。右の列 fitMapCtrl（方位の下〜縮尺・帯の上に収める。入らなければ2〜3列、方位の左へ）。スマホの上部バーを詰める（REC 表示は「● mm:ss」）。テスト tests/e2e-strip-fit.mjs（13 画面サイズ・実際の値・右の列・上部バー）
+
+# 0.3.6 以降（0.3.7 に含めてパブリッシュ済み）
+- **REC（記録と再生）**（2026-11-30 ユーザー決定）：js/rec.js（形・保存・再生の計算・GPX）、js/ui-rec.js（記録側・REC ボタン・管理の一覧）、js/ui-playback.js（再生）
+  - 記録：自機 1 秒ごと [t, lat, lon, alt, gs, trk]、イベント dol（objects.js が emit する 'objchange' から。data.obj＝入力後の状態、data.input＝入力した値）・mark・mez（毎秒 recMez で IN/OUT）・hook・stpt（nav.js が emit する 'stptPassed'、TOS ERR）・note。開始時の DOL・SOL を objects0 に
+  - 離陸で自動開始（設定 recAuto 既定 ON、GS 50kt 超え）。自動で始めた記録は GS 30kt 未満が 2 分で止める。飛行中に手で止めたら着陸まで自動で始めない。REC ボタンは2回押しで停止。再読込しても 10 分以内なら続きから（'recActive'）
+  - 保存：'recIndex'＋'rec:<id>'。管理に一覧（名前・再生・GPX・JSON・削除〔2回押し〕）・JSON の読み込み
+  - 再生：state.playbackMs を clock.now が返す。objects.js setObjectOverride（直す操作は効かない）・hooks.js setHookOverride で、その時刻の DOL・Hook を見せる。nav.js onOwnUpdate と記録は再生中は動かない。GPS は止めて、終えたら再開
+  - 画面：上に PLAYBACK の帯、画面の縁取り（オレンジ）、再生バー（再生・×1/4/16/60・タイムライン〔イベントの印、種類ごとの色、タップでその時刻へ〕・イベント・終える）、イベント一覧（絞り込み〔DOL 入力＝入力した値と時刻〕・メモの追加・時刻と内容の修正・削除）、航跡
+  - テスト：unit（rec）、tests/e2e-rec.mjs（新）
+- **DOL の移動（DR）**（2026-11-29 ユーザー GO）：js/motion.js（新、計算）・js/ui-motion.js（新、欄）
+  - 動く DOL（航空機 上限 1500kt・艦船 40kt。MOVE_MAX_KT）は base＝{lat, lon, t}・mv＝{crs 真方位, spd} を持つ。lat・lon は今の DR 位置（objects.js advanceObjects が毎秒進めて 'objmove'。保存は base から）
+  - updateObject：patch に lat・lon（位置を入れた）→ その時刻の base。mv が無ければ前の base からの方位と 距離÷経過 で補う（MIN_FIX_GAP_SEC=10 秒未満・上限超えは補わず前のまま）。mv だけ → 今の DR 位置を起点に。DOWN・DESTROYED・動けない種類 → mv なし
+  - 地上（SAM・地上部隊・地点・目標・MARK）は動かさない
+  - A-DOL の2段目・DOL タブ・編集シートに HDG（磁方位）・SPD kt・経過。B/E は方位 → 距離がそろってから1回だけ入れる（beCommit。途中の位置で補完が狂わないように）。編集シートは位置の欄を変えたときだけ位置を入れる
+  - 地図：進行方向の線（60 秒先の DR）と名前の下に経過「+m:ss」
+  - テスト：unit（motion）、tests/e2e-dol-motion.mjs（新）
+- **A-DOL**（旧 DOL LIST の名前を変更）：状態を選択欄に（ACT/SLP/DWN/DES。DOWN・DESTROYED から ACTIVE などへ戻せる。ui-dol.js dolChange の data-dst）
+- **B/E の入力：方位で ENTR（Enter）→ 自動で距離の欄へ**：欄に data-kp-next="選択子"（同じ行から探す、icp.js nextField）。テンキーの ENTR のあと次の欄にフォーカス（テンキーが開き直す）、PC は Enter で移る。A-DOL と DOL タブの方位に付けた。座標欄の B/E モード（1行目 → 2行目）は前から同じ動き
+- **地図の画面でも版**：上部のボタンの隙間（.spacer）に .ver-chip（data-app-ver）
+- テスト：e2e-input に B/E の ENTR → 距離、e2e-tac2 に状態の戻し・PC の Enter・上部の版
+
 # HANDOFF 0.3.6（2026-11-29 パブリッシュ）＝ DOL LIST・TOS ERR と色・D-TOS・読みの重なり回避・テンキーの ⌫ と読み取り専用・ボタン名（設定／管理）・GPS 表示のタップ・版の表示
 - （画面の外の DOL を縁に寄せる表示は一度入れたが、ユーザーの意図は一覧だったので取り消し）
 - **テンキーにバックスペース**：RCL のキーを「⌫」（小さく RCL）に。動きは今までどおり1文字消す

@@ -174,12 +174,13 @@ export function alertLevel(route, live) {
 /* ==== onOwnUpdate ==== 自機が動くたび：離陸検出 → 自動送り（燃料入力の催促）→ 警告判定 */
 export function onOwnUpdate(own) {
   const route = activeRoute();
-  if (!route || route.points.length < 2) return;
+  if (!route || route.points.length < 2 || state.playbackMs != null) return;   // 再生中は今のルートを動かさない
   const t = now();
   if (own.gs > AIRBORNE_GS_KT && recordTakeoff(route, t)) emit('route');
   if (route.flight.takeoffAt) {
     const passed = autoSequence(route, own);
     if (passed !== null) {
+      emit('stptPassed', { idx: passed, name: route.points[passed].name, tos: route.points[passed].tos || null, t });   // REC
       state.fuelPrompt = { idx: passed, name: route.points[passed].name };
       emit('route');
     }

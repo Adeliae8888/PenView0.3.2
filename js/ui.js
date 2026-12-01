@@ -1,4 +1,5 @@
 /* ==== ui.js ==== 画面部品：上部バー・データパネル（NAV/TAC）・地点情報・設定 */
+import { renderRecList } from './ui-rec.js';
 import { state, updateSettings, currentVariation, emit, switchMode, AIRSPACE_CLASSES } from './state.js';
 import { navBlockHtml } from './ui-nav.js';
 import { activeRoute, newRoute, addPoint, setActiveRoute } from './route.js';
@@ -168,6 +169,7 @@ export function renderPickList(candidates, raw, onPick) {
 /* ==== renderSettings ==== 設定画面の値を現在の状態に合わせる */
 export function renderSettings() {
   const s = state.settings;
+  renderRecList();
   $('gpsToggle').textContent = isGpsOn() ? 'GPS 受信停止' : 'GPS 受信開始';
   $('simToggle').textContent = isSimOn() ? '模擬飛行 停止' : '模擬飛行 開始';
   $('simMode').disabled = isSimOn();

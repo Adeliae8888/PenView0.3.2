@@ -154,11 +154,19 @@ function enter() {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
     const go = input.dataset.kpEnter && document.querySelector(input.dataset.kpEnter);
+    const next = nextField(input);
     closeIcp();
     go?.click();
+    next?.focus();   // B/E の方位のあとは距離の欄へ（開き直す）
     return;
   }
   closeIcp();
+}
+
+/* ==== nextField ==== data-kp-next="選択子"：ENTR（Enter）のあとに移る欄（同じ行の中から探す。B/E の方位 → 距離） */
+export function nextField(input) {
+  const sel = input?.dataset?.kpNext;
+  return sel ? input.closest('tr, .dol-row, .row')?.querySelector(sel) || null : null;
 }
 
 /* ==== toKeyboard ==== ABC：この欄だけ OS のキーボードで入力する */
@@ -210,6 +218,10 @@ export function bindIcp() {
   const hit = (e) => e.target instanceof HTMLInputElement && e.target.matches(TARGET) && !e.target.dataset.kpOff && icpEnabled();
   document.addEventListener('pointerdown', (e) => { if (hit(e)) lock(e.target); }, true);
   document.addEventListener('focusin', (e) => { if (hit(e)) { lock(e.target); openIcp(e.target); } });
+  document.addEventListener('keydown', (e) => {   // PC のキーボード：B/E の方位で Enter → 距離へ
+    const next = e.key === 'Enter' && nextField(e.target);
+    if (next) { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })); next.focus(); next.select?.(); }
+  });
   document.addEventListener('focusout', (e) => {
     const t = e.target;
     if (t === k.input) closeIcp();   // ほかを押した（テンキーのキーはフォーカスを奪わない）

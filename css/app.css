@@ -103,7 +103,8 @@ body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color
 
 /* ---- 地図の操作ボタン・縮尺 ---- */
 .map-ctrl { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex; flex-direction: column; gap: 10px; }
-.map-ctrl .btn { width: 52px; height: 52px; background: var(--panel); }
+.map-ctrl > * { direction: ltr; }
+.map-ctrl .btn { width: var(--ctrl-btn, 52px); height: var(--ctrl-btn, 52px); min-width: 0; min-height: 0; background: var(--panel); }   /* 大きさは fitMapCtrl（画面の高さに合わせる） */
 .scale { position: fixed; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 28px); z-index: 5; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .scale-bar { height: 6px; border: 2px solid var(--muted); border-top: 0; }
 .credit { position: fixed; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 8px); z-index: 5; font-size: 10px; color: #56657a; }
@@ -502,7 +503,8 @@ input.icp-target { outline: 2px solid #4ade80; }
 .tac-strip-on .credit { bottom: calc(var(--strip-h, 64px) + 4px); }
 .tac-strip-on .cursor-readout { bottom: calc(var(--strip-h, 64px) + 46px); }
 @media (max-width: 640px) {
-  .ts-slot { min-height: 44px; }
+  .tac-strip { gap: 3px; padding-left: 4px; padding-right: 4px; }
+  .ts-slot { min-height: 44px; padding: 3px 2px; }
   .ts-slot span { font-size: 16px; }
   .strip-picker { bottom: 112px; }
 }
@@ -519,28 +521,30 @@ input.icp-target { outline: 2px solid #4ade80; }
 .req-gs { font-weight: 800; margin-left: 8px; }
 .log td.req-gs { margin-left: 0; }
 input.num6 { width: 7.5em; }
-.ts-slot span.wrap { white-space: normal; line-height: 1.15; max-height: 2.4em; overflow-wrap: anywhere; }
+.ts-slot span.wrap { white-space: normal; line-height: 1.15; max-height: 3.45em; overflow-wrap: normal; }
+.ts-slot span.wrap.any { overflow-wrap: anywhere; }   /* 語の途中で切るのは最後の手段 */   /* 最大3行（2026-12-01） */
 /* TAC の OBJ ボタンから開いたときは SOL・DOL・HOOK のタブだけ（2026-11-29） */
 #dataSheet.tac-tabs [data-tab]:not([data-tab="sol"]):not([data-tab="dol"]):not([data-tab="hook"]) { display: none; }
 #tacSheetBtn.active { background: #083344; color: var(--tac); border-color: var(--tac); }
 
 /* ==== TAC の DOL LIST（2026-11-29）：左上に常に。B/E をその場で直す。見出しでたたむ ==== */
-.dol-list { position: fixed; z-index: 12; left: 10px; top: calc(env(safe-area-inset-top) + 68px); width: 250px; max-width: calc(100vw - 90px);
+.dol-list { position: fixed; z-index: 12; left: 10px; top: calc(env(safe-area-inset-top) + 68px); width: 300px; max-width: calc(100vw - 90px);
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-family: ui-monospace, monospace; font-size: 13px; overflow: hidden; }
 .dol-head { display: block; width: 100%; padding: 6px 10px; border: 0; background: transparent; color: var(--tac); font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
 .dol-head small { margin-left: 6px; color: var(--muted); font-weight: 600; }
 .dol-rows { max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); }
 .dol-row { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 0; border-bottom: 1px solid var(--line); }
 .dol-row:last-child { border-bottom: 0; }
-.dol-pick { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 10px minmax(0, 1fr) 2.6em; gap: 6px; align-items: center; min-height: 36px; padding: 2px 4px 2px 10px;
+.dol-pick { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 6px; align-items: center; min-height: 36px; padding: 2px 4px 2px 10px;
   border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .dol-pick i { width: 10px; height: 10px; border-radius: 2px; }
 .dol-pick b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dol-be { flex: none; display: flex; align-items: center; gap: 1px; color: var(--muted); }
 .dol-be input { width: 3.4em; padding: 4px 3px; font: inherit; font-weight: 700; text-align: center; -moz-appearance: textfield; }
 .dol-be input::-webkit-inner-spin-button, .dol-be input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.dol-st { flex: none; width: 4.2em; padding: 4px 2px; font: inherit; font-weight: 700; }
 .dol-row.st-active .dol-st { color: var(--danger); font-weight: 800; }
-.dol-row.st-down, .dol-row.st-destroyed { opacity: .5; }
+.dol-row.st-down .dol-pick, .dol-row.st-destroyed .dol-pick, .dol-row.st-down .dol-be, .dol-row.st-destroyed .dol-be { opacity: .5; }
 .dol-empty { padding: 6px 10px; color: var(--muted); }
 .mode-nav .dol-list { display: none; }
 
@@ -551,3 +555,83 @@ input.num6 { width: 7.5em; }
 
 /* 設定・管理の一番上に版（2026-11-29） */
 .ver-line { margin: -4px 0 4px; font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+/* 地図の画面でも版：上部のボタンの隙間に小さく（2026-11-29） */
+.spacer { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; }
+.ver-chip { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; pointer-events: none; }
+
+/* ==== DOL の移動（DR、2026-11-29）：進行方向の線・経過・HDG/SPD の欄 ==== */
+#overlay .tobj-vec { stroke-width: 2; fill: none; }
+#overlay .tobj-age { font-size: 10px; opacity: .85; }
+.mv-f { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.mv-f label { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+.mv-f input { width: 3.4em; padding: 4px 3px; font: inherit; font-weight: 700; text-align: center; -moz-appearance: textfield; }
+.mv-f input.num4 { width: 4.2em; }
+.mv-f input::-webkit-inner-spin-button, .mv-f input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mv-f input.bad { border-color: var(--danger); color: var(--danger); }
+.mv-age { min-width: 3.6em; font-size: 11px; color: var(--muted); }
+.dol-row { flex-wrap: wrap; }
+.dol-row .mv-f { flex: 1 0 100%; justify-content: flex-end; padding: 0 0 4px 10px; font-size: 12px; }
+
+/* ==== REC（記録と再生、2026-11-30） ==== */
+#recBtn.rec-on { background: #7f1d1d; color: #fecaca; border-color: #ef4444; animation: rec-blink 1.2s steps(2, start) infinite; }
+@keyframes rec-blink { to { border-color: transparent; } }
+.rec-pill { background: #7f1d1d; color: #fecaca; font-weight: 800; border-color: #ef4444; }
+.recs input.w14 { width: 14em; }
+:root { --pb: #f97316; }
+.pb-frame { position: fixed; inset: 0; z-index: 9; pointer-events: none; box-shadow: inset 0 0 0 4px var(--pb); }
+.pb-banner { position: fixed; z-index: 45; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 62px); padding: 4px 14px; border-radius: 8px;
+  background: var(--pb); color: #111; font-weight: 700; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.pb-banner b { letter-spacing: .12em; margin-right: 6px; }
+.pb-note { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); top: 40%; padding: 10px 16px; border-radius: 10px; background: #7f1d1d; color: #fff; font-weight: 700; }
+.pb-bar { position: fixed; z-index: 40; left: 8px; right: 80px; bottom: calc(var(--strip-h, 0px) + env(safe-area-inset-bottom) + 8px); padding: 6px 10px 10px;
+  border: 2px solid var(--pb); border-radius: var(--radius); background: var(--panel); }
+body:not(.tac-strip-on) .pb-bar { bottom: calc(env(safe-area-inset-bottom) + 8px); }
+.pb-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pb-speeds { display: inline-flex; gap: 2px; }
+.pb-bar .btn.active, .pb-events .btn.active { background: #431407; color: var(--pb); border-color: var(--pb); }
+.pb-time { font-size: 13px; color: var(--muted); }
+.spacer-x { flex: 1; }
+.pb-tl { position: relative; height: 30px; margin-top: 6px; cursor: pointer; touch-action: none; }
+.pb-track { position: absolute; left: 0; right: 0; top: 13px; height: 4px; border-radius: 2px; background: var(--line); }
+.pb-mark { position: absolute; top: 2px; width: 14px; height: 26px; margin-left: -7px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.pb-mark::after { content: ''; position: absolute; left: 5px; top: 4px; width: 4px; height: 18px; border-radius: 2px; background: var(--c); }
+.pb-cursor { position: absolute; top: 0; width: 2px; height: 30px; margin-left: -1px; background: #fff; pointer-events: none; box-shadow: 0 0 0 1px #000; }
+.pb-events { position: fixed; z-index: 41; right: 80px; top: calc(env(safe-area-inset-top) + 96px); bottom: calc(var(--strip-h, 0px) + 130px); width: min(440px, calc(100vw - 100px));
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 2px solid var(--pb); border-radius: var(--radius); background: var(--panel); }
+.pb-ev-head { display: flex; align-items: center; gap: 8px; } .pb-ev-head .btn { margin-left: auto; }
+.pb-chips { gap: 4px; } .pb-add input { min-width: 0; }
+.pb-ev-list { flex: 1; overflow-y: auto; }
+.pb-ev { display: flex; align-items: center; gap: 4px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.pb-ev.cur { background: rgba(249, 115, 22, .15); }
+.pb-ev.edit input.grow { flex: 1; min-width: 0; }
+.pb-ev-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pb-ev-go i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.pb-ev-go .mono { flex: none; font-size: 12px; color: var(--muted); }
+.pb-ev-go b { flex: none; font-size: 12px; }
+.pb-ev-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#overlay .pb-trail { fill: none; stroke: var(--pb); stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .9; }
+body.playback .dol-list input, body.playback .dol-list select, body.playback #recBtn { pointer-events: none; opacity: .5; }
+body.playback .data-panel { bottom: calc(env(safe-area-inset-bottom) + 110px); }
+
+/* ==== スマホで上部バーが画面からはみ出す（2026-12-01：NAV が切れて押せない・REC 中はさらに広がる）：間隔と余白を詰める ==== */
+.topbar > * { flex-shrink: 0; white-space: nowrap; }
+.topbar > .spacer { flex-shrink: 1; }
+@media (max-width: 640px) {
+  .rec-pill .rp-l { display: none; }   /* 「● 00:04」だけに */
+  .topbar { gap: 5px; padding-left: 6px; padding-right: 6px; }
+  .topbar .btn { padding: 0 8px; min-width: 40px; }
+  .topbar .pill { padding: 0 8px; }
+  .seg button { min-width: 46px; }
+}
+@media (max-width: 400px) {
+  .topbar { gap: 4px; padding-left: 4px; padding-right: 4px; }
+  .topbar .btn { padding: 0 6px; min-width: 36px; font-size: 14px; }
+  .topbar .pill { padding: 0 6px; font-size: 12px; }
+  .seg button { min-width: 40px; font-size: 13px; letter-spacing: .02em; }
+}
+@media (max-width: 360px) {
+  .topbar { gap: 3px; }
+  .topbar .btn, .topbar #routeBtn { padding: 0 4px; min-width: 32px; }
+  .topbar .pill { padding: 0 5px; }
+  .seg button { min-width: 36px; }
+}

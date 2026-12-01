@@ -12,8 +12,10 @@ export const HOOK2_COLORS = ['#22d3ee', '#a3e635', '#f472b6', '#fb923c', '#c084f
 const data = { hook: null, pairs: [] };
 const uid = () => `hk${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function hookTarget() { return data.hook; }
-export function hooks2() { return data.pairs; }
+let hookOverride;   // 再生中（REC）はその時刻の Hook（undefined＝ふだん）
+export function setHookOverride(ref) { hookOverride = ref; emit('hooks'); }
+export function hookTarget() { return hookOverride !== undefined ? hookOverride : data.hook; }
+export function hooks2() { return hookOverride !== undefined ? [] : data.pairs; }
 
 const persist = () => { save(KEY, { hook: data.hook, pairs: data.pairs }); emit('hooks'); };
 

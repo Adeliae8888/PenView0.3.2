@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS = {
   tacTempLabels: true,               // TAC での臨時空域のラベル表示
   gpsOn: false,                      // GPS を受信中だったか（起動時に再開する。2026-11-26）
   icpKeypad: true,                   // 数字・座標の欄で ICP 風テンキーを使う（タッチ端末。2026-11-26）
+  recAuto: true,                     // REC：離陸したら自動で記録（2026-11-30 ユーザー決定、既定 ON）
   tacDolListOpen: true,              // TAC の DOL 一覧（左上）をひらいておく（2026-11-29）
   tacStripOn: true,                  // TAC の画面下の帯を出す（TAC 2版目）
   tacStrip: null,                    // 帯の欄の項目（null＝既定。strip.js STRIP_DEFAULT）

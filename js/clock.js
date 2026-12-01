@@ -4,6 +4,7 @@ import { state } from './state.js';
 const JST_OFFSET_MS = 9 * 3600 * 1000;
 
 export function now() {
+  if (state.playbackMs != null) return state.playbackMs;   // 再生中は再生の時刻（REC、2026-11-30）
   return Date.now() + (state.settings.timeOffsetMs || 0) + (state.simClockMs || 0);   // デモの早送り分も足す
 }
 

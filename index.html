@@ -29,7 +29,8 @@
     </div>
     <button type="button" id="gpsPill" class="pill" title="タップで GPS の受信開始／停止">GPS OFF</button>
     <span id="clockPill" class="pill clock" title="時刻（TIME HACK 補正後）">--:--:--Z</span>
-    <div class="spacer"></div>
+    <span id="recPill" class="pill rec-pill hidden" role="status"></span>
+    <div class="spacer"><span class="ver-chip" data-app-ver title="版"></span></div>
     <button type="button" id="routeBtn" class="btn" aria-label="設定（ルート・ログ・機体など）">設定</button>
     <button type="button" id="coordBtn" class="btn" title="座標形式">DDM</button>
     <button type="button" id="settingsBtn" class="btn" aria-label="管理">管理</button>
@@ -38,6 +39,17 @@
   <section id="dataPanel" class="data-panel" aria-live="polite"></section>
   <div id="tacStrip" class="tac-strip hidden" aria-label="TAC の下の帯（長押しで項目を選ぶ）"></div>
   <div id="stripPicker" class="strip-picker hidden" role="dialog" aria-label="帯の項目"></div>
+  <div id="pbFrame" class="pb-frame hidden" aria-hidden="true"></div>
+  <div id="pbBanner" class="pb-banner hidden" role="status"></div>
+  <div id="pbNote" class="pb-note hidden" role="alert"></div>
+  <div id="pbBar" class="pb-bar hidden" aria-label="再生">
+    <div class="pb-row"><button type="button" id="pbPlay" class="btn" aria-label="再生／一時停止">▶</button>
+      <span class="pb-speeds"><button type="button" class="btn sm" data-pb-speed="1">×1</button><button type="button" class="btn sm" data-pb-speed="4">×4</button><button type="button" class="btn sm" data-pb-speed="16">×16</button><button type="button" class="btn sm" data-pb-speed="60">×60</button></span>
+      <span id="pbTime" class="mono pb-time"></span><span class="spacer-x"></span>
+      <button type="button" id="pbEventsBtn" class="btn sm">イベント</button><button type="button" id="pbExit" class="btn sm danger">再生を終える</button></div>
+    <div id="pbTimeline" class="pb-tl"><div class="pb-track"></div><div id="pbMarks"></div><div id="pbCursor" class="pb-cursor"></div></div>
+  </div>
+  <aside id="pbEvents" class="pb-events hidden" aria-label="イベント一覧"></aside>
   <div id="dolList" class="dol-list hidden" aria-label="DOL の一覧（TAC）"></div>
   <div id="hook2Status" class="hook2-status hidden" role="status"></div>
 
@@ -50,6 +62,7 @@
     <button type="button" id="printBtn" class="btn round txt" aria-label="印刷用 PDF">PDF</button>
     <button type="button" id="tacSheetBtn" class="btn round txt tac-only" aria-label="SOL・DOL・HOOK の一覧">OBJ</button>
     <button type="button" id="hook2Btn" class="btn round txt tac-only" aria-label="2点 Hook（2回タップした2点の方位・距離）">2P</button>
+    <button type="button" id="recBtn" class="btn round txt" aria-label="REC（記録の開始／停止）">REC</button>
     <button type="button" id="rulerBtn" class="btn round" aria-label="ルーラー（2点の方位・距離）"><svg viewBox="-12 -12 24 24" aria-hidden="true"><g transform="rotate(-45)"><rect x="-11" y="-4" width="22" height="8" rx="1.5"/><path d="M-7-4v3.5M-3-4v2M1-4v3.5M5-4v2"/></g></svg></button>
   </nav>
 
@@ -138,6 +151,13 @@
       </div>
       <p class="muted">手動：地図中心（または自機位置）から、入れた針路・速度・高度でまっすぐ。<br>ルートを自動で飛ぶ：アクティブレグの始点から（1 番目のレグなら離陸滑走から）。速度・高度はフライトログ、ログが無ければ上の GS・ALT。手で針路などを変えると自動は外れます。</p>
       <p id="simStatus" class="muted"></p>
+    </section>
+
+    <section class="group">
+      <h3>REC（記録と再生）</h3>
+      <div class="row"><label><input type="checkbox" id="recAuto" /> 離陸したら自動で記録（GS 50kt 超え）</label></div>
+      <div id="recList"></div>
+      <div class="row wrap"><label class="btn">JSON を読み込む<input type="file" id="recFile" accept=".json,application/json" hidden /></label><span id="recStatus" class="muted small"></span></div>
     </section>
 
     <section class="group">

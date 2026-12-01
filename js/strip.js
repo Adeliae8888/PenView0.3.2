@@ -54,7 +54,7 @@ function ownValue(key, e) {
   if (key === 'alt') return or(num(own.alt));
   if (key === 'trk') return Number.isFinite(own.trk) ? `${formatBearing(toMagnetic(own.trk, e.variation))}°` : '---';
   if (key === 'ownBe') return Number.isFinite(own.lat) ? formatBe(own, e.bullseye, e.variation) : '---/--';
-  if (key === 'bull') return e.bullseye ? `${e.bullseye.name || 'BULL'} ${formatLatLon(e.bullseye.lat, e.bullseye.lon, e.coordFormat)}` : '---';
+  if (key === 'bull') return e.bullseye ? `${e.bullseye.name && e.bullseye.name !== 'BULL' ? `${e.bullseye.name} ` : ''}${formatLatLon(e.bullseye.lat, e.bullseye.lon, e.coordFormat)}` : '---';   // 欄名が BULL なので名前が BULL なら省く
   if (key === 'pos') return Number.isFinite(own.lat) ? formatLatLon(own.lat, own.lon, e.coordFormat) : '---';
   if (key === 'clock') return formatClock(e.t);
   if (key === 'elapsed') return e.takeoffAt ? formatElapsed((e.t - e.takeoffAt) / 1000) : '--:--';

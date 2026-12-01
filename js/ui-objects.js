@@ -3,15 +3,17 @@
 import { state, emit, currentVariation } from './state.js';
 import { esc } from './map-render.js';
 import { formatLatLon } from './coords.js';
-import { bearingTrue, distanceNm, toMagnetic, formatBearing } from './geo.js';
+import { bearingTrue, distanceNm, toMagnetic, toTrue, formatBearing } from './geo.js';
 import { resolvePoint } from './points.js';
 import { now } from './clock.js';
-import { objects, findObject, addObject, updateObject, removeObject, markObject, beToGeo, OBJ_KINDS, OBJ_TYPES, OBJ_SIDES, OBJ_STATUS, RING_COLORS, MAX_RINGS } from './objects.js';
+import { objects, findObject, addObject, updateObject, removeObject, markObject, OBJ_KINDS, OBJ_TYPES, OBJ_SIDES, OBJ_STATUS, RING_COLORS, MAX_RINGS } from './objects.js';
 import { mezUpdate, formatElapsed } from './mez.js';
 import { setHook, clearHook, hookTarget, refOfHit, sameRef } from './hooks.js';
 import { activeRoute, saveRoutes } from './route.js';
 import { parseClock } from './clock.js';
 import { setPointTos as setTos } from './dtos.js';
+import { mvFieldsHtml, applyMvFields, beCommit } from './ui-motion.js';
+import { canMove, validSpeed, MOVE_MAX_KT } from './motion.js';
 
 const $ = (id) => document.getElementById(id);
 const opts = (map, cur) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -86,9 +88,9 @@ function ringRows(rings) {
 /* ==== openObjectEditor ==== 編集シート（地点情報のシートを使う）。id＝既存、無ければ geo の位置に新規 */
 export function openObjectEditor(id, geo = null, kind = 'dynamic') {
   const o = id ? findObject(id) : { kind, type: 'sam', side: 'hostile', name: '', desc: '', rings: [], status: '' , ...(geo ? { lat: geo.lat, lon: geo.lon } : {}) };
-  editing = { id: id || null };
   const f = state.settings.coordFormat;
   const pos = Number.isFinite(o.lat) ? formatLatLon(o.lat, o.lon, f) : '';
+  editing = { id: id || null, pos };   // 位置の欄を変えたときだけ「位置を入れた」とする（動く DOL の DR）
   $('dataSheet').classList.remove('open');
   const sheet = $('infoSheet');
   sheet.innerHTML = `<div class="sheet-head"><h2>${id ? 'オブジェクトの編集' : 'オブジェクト追加'}</h2><button type="button" class="btn" data-close-info>閉じる</button></div>
@@ -97,6 +99,7 @@ export function openObjectEditor(id, geo = null, kind = 'dynamic') {
     <div class="row wrap"><label>名前 <input id="oeName" type="text" maxlength="16" value="${esc(o.name)}" /></label>
       <label>説明 <input id="oeDesc" type="text" maxlength="16" placeholder="例 SA-6" value="${esc(o.desc || '')}" /></label>
       <label id="oeStatusWrap">状態 <select id="oeStatus">${statusOpts(o.status || 'ACTIVE')}</select></label></div>
+    <div class="row wrap" id="oeMvWrap">${mvFieldsHtml({ ...o, kind: 'dynamic', type: MOVE_MAX_KT[o.type] ? o.type : 'aircraft' })}<span class="muted small">動く DOL（航空機 〜1500kt・艦船 〜40kt）の方向・速度</span></div>
     <div class="row"><label class="grow">位置 <input id="oePos" type="text" data-kp="coord" autocomplete="off" value="${esc(pos)}" placeholder="座標 / MGRS / B/E 045/30 / HUC 270/25" /></label></div>
     <div class="row wrap rings">${ringRows(o.rings || [])}</div>
     <div class="row wrap actions"><button type="button" class="btn primary" data-oe="save">保存</button>${id ? '<button type="button" class="btn danger" data-oe="del">削除</button>' : ''}</div>
@@ -105,7 +108,19 @@ export function openObjectEditor(id, geo = null, kind = 'dynamic') {
   syncStatusField();
 }
 
-function syncStatusField() { $('oeStatusWrap')?.classList.toggle('hidden', $('oeKind')?.value !== 'dynamic'); }
+function syncStatusField() {
+  $('oeStatusWrap')?.classList.toggle('hidden', $('oeKind')?.value !== 'dynamic');
+  $('oeMvWrap')?.classList.toggle('hidden', !canMove({ kind: $('oeKind')?.value, type: $('oeType')?.value }));
+}
+
+/* ==== readMv ==== 編集シートの HDG・SPD → mv（動ける種類で SPD が入っていれば）。上限超えは false、無ければ undefined */
+function readMv(kind, type) {
+  const h = $('infoSheet').querySelector('[data-mvf="hdg"]');
+  const sp = $('infoSheet').querySelector('[data-mvf="spd"]');
+  if (!canMove({ kind, type }) || !sp || sp.value === '' || sp.value === sp.defaultValue && h.value === h.defaultValue) return undefined;
+  if (!validSpeed({ type }, Number(sp.value))) return false;
+  return { crs: toTrue(Number(h.value) || 0, currentVariation().value), spd: Number(sp.value) };
+}
 
 /* ==== readEditor ==== 編集シートの値 → オブジェクトの項目。位置が読めなければ null */
 function readEditor() {
@@ -113,9 +128,13 @@ function readEditor() {
   if (!p) { $('oeStatusMsg').textContent = '位置を読み取れません'; return null; }
   const rings = Array.from({ length: MAX_RINGS }, (_, i) => ({ r: Number($('infoSheet').querySelector(`[data-ring-r="${i}"]`).value), color: $('infoSheet').querySelector(`[data-ring-c="${i}"]`).value }));
   const kind = $('oeKind').value;
+  const type = $('oeType').value;
+  const mv = readMv(kind, type);
+  if (mv === false) { $('oeStatusMsg').textContent = `速度の上限を超えています（${OBJ_TYPES[type]} ${MOVE_MAX_KT[type]}kt まで）`; return null; }
+  const posIn = !editing.id || $('oePos').value !== editing.pos;
   return {
-    kind, type: $('oeType').value, side: $('oeSide').value, name: $('oeName').value, desc: $('oeDesc').value,
-    lat: p.lat, lon: p.lon, rings, ...(kind === 'dynamic' ? { status: $('oeStatus').value } : {}),
+    kind, type, side: $('oeSide').value, name: $('oeName').value, desc: $('oeDesc').value,
+    ...(posIn ? { lat: p.lat, lon: p.lon } : {}), rings, ...(kind === 'dynamic' ? { status: $('oeStatus').value } : {}), ...(mv ? { mv } : {}),
   };
 }
 
@@ -149,8 +168,8 @@ export function renderDolTab(el) {
     const be = beOf(o);
     return `<tr data-oid="${esc(o.id)}"><td><input type="text" class="w8" maxlength="16" data-of="name" value="${esc(o.name)}" /><div class="muted small">${esc(OBJ_TYPES[o.type])} ${esc(o.desc)}</div></td>
       <td><select data-of="status">${statusOpts(o.status)}</select></td>
-      <td class="nowrap">${esc(state.settings.bullseye.name)} <input type="number" class="num3" min="0" max="359" inputmode="numeric" data-of="brg" value="${be.brg}" /> / <input type="number" class="num3" min="0" max="999" inputmode="numeric" data-of="dist" value="${be.dist}" /></td>
-      <td class="small">${esc(ringText(o))}</td><td class="nowrap">${rowBtns(o)}</td></tr>`;
+      <td class="nowrap">${esc(state.settings.bullseye.name)} <input type="number" class="num3" min="0" max="359" inputmode="numeric" data-of="brg" data-kp-next="[data-of=dist]" value="${be.brg}" /> / <input type="number" class="num3" min="0" max="999" inputmode="numeric" data-of="dist" value="${be.dist}" /></td>
+      <td class="nowrap mv-td">${mvFieldsHtml(o)}</td><td class="small">${esc(ringText(o))}</td><td class="nowrap">${rowBtns(o)}</td></tr>`;
   }).join('');
   el.innerHTML = `<div class="row wrap"><button type="button" class="btn primary" data-onew="dynamic">＋ 動的オブジェクト</button><span class="muted small">地図の長押し（PC は右クリック）→ MARK／オブジェクト追加 でも置けます</span></div>
     <table class="pts objs">${rows || '<tr><td class="muted">動的オブジェクトなし</td></tr>'}</table>`;
@@ -178,8 +197,8 @@ function tabChange(e) {
 function applyTabChange(t) {
   const id = t.closest('[data-oid]')?.dataset.oid;
   const o = id && findObject(id);
-  if (!o || !t.dataset.of) return;
-  const f = t.dataset.of;
+  if (!o || !(t.dataset.of || t.dataset.mvf)) return;
+  const f = t.dataset.mvf ? 'mv' : t.dataset.of;
   if (f === 'name' || f === 'status' || f === 'type') { updateObject(id, { [f]: t.value }); return; }
   if (f === 'pos') {
     const p = resolvePoint(t.value, ctx());
@@ -187,8 +206,8 @@ function applyTabChange(t) {
     return;
   }
   const row = t.closest('tr');
-  const g = beToGeo(state.settings.bullseye, row.querySelector('[data-of="brg"]').value, row.querySelector('[data-of="dist"]').value, currentVariation().value);
-  updateObject(id, { lat: g.lat, lon: g.lon });
+  if (f === 'mv') { applyMvFields(row, id, o.type); return; }
+  beCommit(t, row, id, '[data-of="brg"]', '[data-of="dist"]');   // 方位 → 距離 がそろってから位置に
 }
 
 function tabClick(e) {
@@ -218,5 +237,5 @@ export function refreshMez() {
 /* ==== bindObjects ==== 編集シートの結線（区分を変えたら状態の欄を出し入れ） */
 export function bindObjects() {
   $('infoSheet').addEventListener('click', editorClick);
-  $('infoSheet').addEventListener('change', (e) => { if (e.target.id === 'oeKind') syncStatusField(); });
+  $('infoSheet').addEventListener('change', (e) => { if (e.target.id === 'oeKind' || e.target.id === 'oeType') syncStatusField(); });
 }

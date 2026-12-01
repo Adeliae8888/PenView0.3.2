@@ -1202,3 +1202,64 @@ test('D-TOS：全部の TOS をオリジナル基準でずらす', () => {
   assert.ok(r.points.every((p) => !('tosOrig' in p)));
   assert.equal(r.dTos, 0);
 });
+
+import { canMove, isMoving, drPos, deriveMv, motionPatch, validSpeed } from '../js/motion.js';
+test('DOL の移動（DR）：方向・速度、位置からの補完、上限', () => {
+  const t0 = Date.UTC(2026, 10, 29, 12, 0, 0);
+  const P = { lat: 36, lon: 140 };
+  const ac = { kind: 'dynamic', type: 'aircraft', status: 'ACTIVE', ...P };
+  assert.ok(canMove(ac)); assert.ok(!canMove({ ...ac, type: 'sam' }), 'SAM は動かない'); assert.ok(!canMove({ ...ac, kind: 'static' }));
+  assert.ok(validSpeed(ac, 1500)); assert.ok(!validSpeed(ac, 1501)); assert.ok(!validSpeed({ type: 'ship' }, 41)); assert.ok(!validSpeed({ type: 'ground' }, 1));
+  // ① 方向・速度：090 / 600kt で 6 分 → 60nm 東
+  const a1 = { ...ac, ...motionPatch(null, { ...ac, mv: { crs: 90, spd: 600 } }, { posChanged: false, mvGiven: true }, t0) };
+  assert.ok(isMoving(a1));
+  near(distanceNm(P, drPos(a1, t0 + 6 * 60000)), 60, 0.01);
+  // ② 位置だけ：6 分後に 30nm 北 → 方向 000・速度 300 を補う
+  const fix = destination(P, 0, 30);
+  const a2 = { ...a1, ...motionPatch(a1, { ...a1, ...fix }, { posChanged: true, mvGiven: false }, t0 + 6 * 60000) };
+  near(a2.mv.spd, 300, 0.5); near(a2.mv.crs, 0, 0.1); assert.equal(a2.base.t, t0 + 6 * 60000);
+  // 10 秒未満・上限超えは補わず前の方向・速度
+  assert.equal(deriveMv(a2, destination(fix, 0, 1), a2.base.t + 5000), null, '5 秒');
+  assert.equal(deriveMv(a2, destination(fix, 0, 100), a2.base.t + 60000), null, '6000kt');
+  const a3 = { ...a2, ...motionPatch(a2, { ...a2, ...destination(fix, 0, 100) }, { posChanged: true, mvGiven: false }, a2.base.t + 60000) };
+  near(a3.mv.spd, 300, 0.5, '前のまま');
+  // ① だけ直す：今の DR 位置が起点
+  const t2 = a2.base.t + 120000;
+  const a4 = { ...a2, ...motionPatch(a2, { ...a2, mv: { crs: 180, spd: 200 } }, { posChanged: false, mvGiven: true }, t2) };
+  near(distanceNm(a4.base, destination(fix, 0, 10)), 0, 0.01, '2 分で 10nm 進んだ所から');
+  // DOWN で止まる
+  const a5 = { ...a4, ...motionPatch(a4, { ...a4, status: 'DOWN' }, { posChanged: false, mvGiven: false }, t2 + 60000) };
+  assert.ok(!isMoving({ ...a5, status: 'DOWN' })); assert.equal(a5.mv, null);
+  // 地上は位置を入れても速度を持たない
+  const g = { kind: 'dynamic', type: 'ground', status: 'ACTIVE', ...P };
+  const g1 = motionPatch(g, { ...g, ...fix }, { posChanged: true, mvGiven: false }, t0);
+  assert.equal(g1.mv, null); assert.equal(g1.base, null);
+});
+
+import { newRec, addEvent, editEvent, ownAt, objectsAt, hookAt, recSpan, toGpx, parseRecJson, recJson } from '../js/rec.js';
+test('REC：再生の計算（自機の補間・DOL の状態・Hook・GPX）', () => {
+  const t0 = Date.UTC(2026, 10, 30, 1, 0, 0);
+  const o0 = { id: 'a', kind: 'dynamic', type: 'aircraft', name: 'BANDIT', lat: 36, lon: 140, status: 'ACTIVE', rings: [] };
+  const r = newRec(t0, { objects: [o0] });
+  r.samples.push([t0, 36, 140, 1000, 300, 90], [t0 + 10000, 36, 140.1, 2000, 300, 90]);
+  const p = ownAt(r, t0 + 5000);
+  near(p.lon, 140.05, 1e-9); near(p.alt, 1500, 1e-9);
+  addEvent(r, 'dol', t0 + 4000, 'BANDIT B/E', { id: 'a', obj: { ...o0, lat: 37 } });
+  addEvent(r, 'hook', t0 + 2000, 'HOOK BANDIT', { ref: { kind: 'obj', id: 'a' } });
+  addEvent(r, 'note', t0 + 3000, 'メモ');
+  assert.deepEqual(r.events.map((e) => e.type), ['hook', 'note', 'dol'], '時刻順');
+  assert.equal(objectsAt(r, t0 + 3000)[0].lat, 36);
+  assert.equal(objectsAt(r, t0 + 5000)[0].lat, 37);
+  addEvent(r, 'dol', t0 + 6000, 'BANDIT 削除', { id: 'a', removed: true });
+  assert.equal(objectsAt(r, t0 + 7000).length, 0);
+  assert.equal(hookAt(r, t0 + 1000), null); assert.equal(hookAt(r, t0 + 2500).id, 'a');
+  const e = r.events.find((x) => x.type === 'note');
+  editEvent(r, e.id, { t: t0 + 9000, text: '直したメモ' });
+  assert.equal(r.events.at(-1).text, '直したメモ');
+  const [a, b] = recSpan(r); assert.equal(a, t0); assert.equal(b, t0 + 10000);
+  const g = toGpx(r);
+  assert.ok(g.includes('<trkpt lat="36" lon="140.1">') && g.includes('<wpt') && g.includes('<ele>609.6</ele>'));
+  const back = parseRecJson(recJson(r));
+  assert.ok(back && back.id !== r.id && back.samples.length === 2);
+  assert.equal(parseRecJson('xx'), null);
+});
